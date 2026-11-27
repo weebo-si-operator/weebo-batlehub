@@ -330,7 +330,7 @@ fn proxy(input: &WorkloadInput<'_>) -> Deployment {
     };
     Deployment {
         metadata: meta(input, names.proxy(), "proxy"),
-        spec: Some(DeploymentSpec {
+        spec: DeploymentSpec {
             replicas: Some(spec.replicas),
             selector: LabelSelector {
                 match_labels: Some(names.selector("proxy")),
@@ -380,7 +380,7 @@ fn proxy(input: &WorkloadInput<'_>) -> Deployment {
                 }),
             },
             ..Default::default()
-        }),
+        },
         ..Default::default()
     }
 }
@@ -394,6 +394,7 @@ fn worker(input: &WorkloadInput<'_>, worker: &api::managed::Worker) -> Deploymen
         empty_dir: Some(EmptyDirVolumeSource {
             medium: Some("Memory".into()),
             size_limit: Some(worker.scratch_size_limit.clone()),
+            ..Default::default()
         }),
         ..Default::default()
     });
@@ -421,7 +422,7 @@ fn worker(input: &WorkloadInput<'_>, worker: &api::managed::Worker) -> Deploymen
     labels.extend(spec.pod_labels.clone());
     Deployment {
         metadata: meta(input, names.worker(), "worker"),
-        spec: Some(DeploymentSpec {
+        spec: DeploymentSpec {
             // The autoscaler owns the count.
             replicas: worker.autoscaling.is_none().then_some(worker.replicas),
             selector: LabelSelector {
@@ -478,7 +479,7 @@ fn worker(input: &WorkloadInput<'_>, worker: &api::managed::Worker) -> Deploymen
                 }),
             },
             ..Default::default()
-        }),
+        },
         ..Default::default()
     }
 }

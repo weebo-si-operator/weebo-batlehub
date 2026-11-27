@@ -21,6 +21,7 @@ serde_json.workspace = true
 serde_with = { version = "3.8", default-features = false, features = ["base64", "std", "macros"] }
 serde_repr = "0.1"
 url = "2.5"
+percent-encoding = "2"
 uuid = { workspace = true, features = ["serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { workspace = true, features = ["json", "multipart", "query", "form"] }

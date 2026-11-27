@@ -9,7 +9,13 @@ all-features = true
 
 [advisories]
 yanked = "deny"
-ignore = []
+ignore = [
+    # chrono is unmaintained, no fixed version. It comes in through
+    # BatleHub's own crates (batlehub-config, batlehub-core), which are
+    # moving off it; drop this entry on the BatleHub release that does.
+    # Added 2026-11-27, to review by 2027-01-31.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, transitive through batlehub-config/core; BatleHub is dropping it" },
+]
 
 [licenses]
 allow = [

@@ -338,7 +338,7 @@ impl HttpGatewayFactory {
                     kind: "ReplicaSet".into(),
                     uid: rs.uid().unwrap_or_default(),
                     controller: controller_of(&rs.metadata).cloned(),
-                    selector: rs.spec.map(|s| s.selector),
+                    selector: Some(rs.spec.selector),
                 }),
             "StatefulSet" => Api::<StatefulSet>::namespaced(self.client.clone(), namespace)
                 .get_opt(&reference.name)
@@ -348,7 +348,7 @@ impl HttpGatewayFactory {
                     kind: "StatefulSet".into(),
                     uid: set.uid().unwrap_or_default(),
                     controller: controller_of(&set.metadata).cloned(),
-                    selector: set.spec.map(|s| s.selector),
+                    selector: Some(set.spec.selector),
                 }),
             _ => None,
         })

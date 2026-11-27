@@ -237,7 +237,7 @@ async fn a_managed_instance_deploys_its_objects_and_never_takes_one_over() {
     let deployments: Api<Deployment> = Api::namespaced(client.clone(), NS);
     let deployment = deployments.get("hub").await.unwrap();
     assert!(owned(&deployment.metadata));
-    let template = deployment.spec.clone().unwrap().template;
+    let template = deployment.spec.clone().template;
     let annotations: BTreeMap<String, String> =
         template.metadata.unwrap().annotations.unwrap_or_default();
     assert_eq!(

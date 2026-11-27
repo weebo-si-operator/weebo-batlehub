@@ -2136,10 +2136,10 @@ pub async fn audit_log(
         req_builder = req_builder.query(&[("action", &param_value.to_string())]);
     }
     if let Some(ref param_value) = params.from {
-        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("from", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.to {
-        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("to", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.denied_only {
         req_builder = req_builder.query(&[("denied_only", &param_value.to_string())]);
@@ -3472,10 +3472,10 @@ pub async fn export_audit_log(
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref param_value) = params.from {
-        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("from", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.to {
-        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("to", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.registry {
         req_builder = req_builder.query(&[("registry", &param_value.to_string())]);
@@ -3539,10 +3539,10 @@ pub async fn export_exposure(
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref param_value) = params.from {
-        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("from", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.to {
-        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("to", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.registry {
         req_builder = req_builder.query(&[("registry", &param_value.to_string())]);
@@ -3609,10 +3609,10 @@ pub async fn exposure_report(
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref param_value) = params.from {
-        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("from", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.to {
-        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("to", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.registry {
         req_builder = req_builder.query(&[("registry", &param_value.to_string())]);
@@ -5632,7 +5632,7 @@ pub async fn purge_audit_log(
         .client
         .request(reqwest::Method::DELETE, &uri_str);
 
-    req_builder = req_builder.query(&[("before", &params.before.to_string())]);
+    req_builder = req_builder.query(&[("before", &params.before.to_rfc3339())]);
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -5679,7 +5679,7 @@ pub async fn purge_missing(
         .request(reqwest::Method::DELETE, &uri_str);
 
     if let Some(ref param_value) = params.before {
-        req_builder = req_builder.query(&[("before", &param_value.to_string())]);
+        req_builder = req_builder.query(&[("before", &param_value.to_rfc3339())]);
     }
     if let Some(ref param_value) = params.registry {
         req_builder = req_builder.query(&[("registry", &param_value.to_string())]);
