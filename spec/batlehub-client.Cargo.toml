@@ -25,3 +25,7 @@ percent-encoding = "2"
 uuid = { workspace = true, features = ["serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { workspace = true, features = ["json", "multipart", "query", "form"] }
+
+# Generated code stays out of the workspace lints (no unwrap, no indexing,
+# ...): the empty table says so on purpose.
+[lints.rust]

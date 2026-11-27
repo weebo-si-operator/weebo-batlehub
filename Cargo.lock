@@ -2955,7 +2955,6 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
- "weebo-kit-adapters",
  "weebo-kit-perf",
  "weebo-kit-runtime",
  "wiremock",
@@ -4456,9 +4455,6 @@ version = "0.7.0"
 dependencies = [
  "application",
  "async-trait",
- "kube",
- "serde",
- "tokio",
  "weebo-kit-api",
  "weebo-kit-testkit",
 ]
