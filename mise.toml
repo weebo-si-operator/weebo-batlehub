@@ -5,11 +5,11 @@ task = "latest"
 gitleaks = "latest"
 jq = "latest"
 # The docs site (docs/, @weebo/operator-docs)
-node = "24"
+node = "26"
 # BatleHub client generation (spec/scripts/gen-client.sh): aqua ships
 # openapi-generator as a bare jar, run through this JDK.
 java = "temurin-25"
-"aqua:OpenAPITools/openapi-generator" = "7.25.0"
+"aqua:OpenAPITools/openapi-generator" = "7.28.0"
 # `task audit`
 "aqua:EmbarkStudios/cargo-deny" = "latest"
 trivy = "latest"
@@ -18,8 +18,8 @@ trivy = "latest"
 # envtest (crates/testkit): Go for its build-time bindings, and the real
 # control-plane binaries it starts
 go = "latest"
-etcd = "3.5.32"
-"aqua:kubernetes/kubernetes/kube-apiserver" = "1.36.2"
+etcd = "3.7.4"
+"aqua:kubernetes/kubernetes/kube-apiserver" = "1.37.3"
 # CI / container / chart linting
 actionlint = "latest"
 # actionlint shells out to shellcheck for every `run:` script
