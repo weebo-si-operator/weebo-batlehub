@@ -15,23 +15,23 @@ windows.
 ## Budget
 
 The limits are the kit's small-cluster budget (a few operators on a
-2-4 GiB node). The last run committed with the docs (`perf/weebo-batlehub.json`, on 2026-10-15 with weebo-kit-perf 0.15.1) measured
+2-4 GiB node). The last run committed with the docs (`perf/weebo-batlehub.json`, on 2026-11-30 with weebo-kit-perf 0.34.0) measured
 200 `batlehubpackagegrants` per load; each value is the worst phase for that limit.
 
 | Limit | Budget | Measured |  |
 | --- | --- | --- | --- |
 | Startup: spawn → leader lease held | 15 s | 0.10 s | ok |
 | Shutdown: SIGTERM → exit | 15 s | 0.01 s | ok |
-| Memory at rest (median RSS of every idle window) | 64 MiB | 36.3 MiB | ok |
-| Peak memory over the whole run | 192 MiB | 36.3 MiB | ok |
+| Memory at rest (median RSS of every idle window) | 64 MiB | 35.1 MiB | ok |
+| Peak memory over the whole run | 192 MiB | 35.1 MiB | ok |
 | CPU at rest (mean of every idle window) | 10 m | 0.34 m | ok |
-| CPU time per object of a load | 50 ms | 5.70 ms | ok |
-| apiserver requests at rest | 60 req/min | 51.9 req/min | ok |
+| CPU time per object of a load | 50 ms | 4.65 ms | ok |
+| apiserver requests at rest | 60 req/min | 43.9 req/min | ok |
 | apiserver requests per object of a load | 20 req | 6.00 req | ok |
-| Time for 100 objects of a load to converge | 60 s | 0.63 s | ok |
-| Reconcile p95, any phase | 2 s | 0.02 s | ok |
-| Memory not given back: final vs baseline idle window | 10 % | 6.57 % | ok |
-| File descriptors not given back | 16 | 0 | ok |
+| Time for 100 objects of a load to converge | 60 s | 0.74 s | ok |
+| Reconcile p95, any phase | 2 s | 0.04 s | ok |
+| Memory not given back: final vs baseline idle window | 10 % | 6.65 % | ok |
+| File descriptors not given back | 16 | 1 | ok |
 | Threads not given back | 4 | 0 | ok |
 
 ## Measuring it again
