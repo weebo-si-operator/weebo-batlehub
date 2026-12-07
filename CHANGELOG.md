@@ -2,6 +2,21 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.8.0](https://github.com/weebo-si-operator/weebo-batlehub/compare/644cf5c9c06f800ec047df60145b5ba51521acef..v0.8.0) - 2026-12-07
+#### Features
+- ![BREAKING](https://img.shields.io/badge/BREAKING-red) (**deps**) target BatleHub 1.11.0 - ([7b0f5e2](https://github.com/weebo-si-operator/weebo-batlehub/commit/7b0f5e2014df933c1840b2c73d01f2323f001067)) - Max Batleforc, Claude Opus 5.5
+#### Bug Fixes
+- (**deps**) curve25519-dalek 5.1.0 (RUSTSEC-2026-0620) - ([95f91a8](https://github.com/weebo-si-operator/weebo-batlehub/commit/95f91a8fba9fa0124b99109d7e191bf7c1053d40)) - Max Batleforc, Claude Fable 5.2
+#### Build system
+- (**deps**) move to weebo-operator-kit v0.38.0 - ([bc3240e](https://github.com/weebo-si-operator/weebo-batlehub/commit/bc3240ebce5b8cb2f9b0a37d5623f860a15d4d4b)) - Max Batleforc, Claude Opus 5.5
+#### Miscellaneous Chores
+- (**deps**) weebo-operator-kit v0.34.0 (allow-list patterns per dimension) - ([5f71c9e](https://github.com/weebo-si-operator/weebo-batlehub/commit/5f71c9e5740beaef62ef4407093467ce80ace3f8)) - Max Batleforc, Claude Fable 5.2
+- (**deps**) drop unused dependencies, clear cargo warnings - ([d5a8a2c](https://github.com/weebo-si-operator/weebo-batlehub/commit/d5a8a2c9df3a59d268eace00ec126adfda61c3d9)) - Max Batleforc, Claude Opus 5.5
+- (**deps**) weebo-operator-kit v0.33.0 (kube 5, k8s-openapi 0.29) - ([023452b](https://github.com/weebo-si-operator/weebo-batlehub/commit/023452b72651d08f200565bcacb14e64eb24bb7e)) - Max Batleforc, Claude Opus 5.5
+- (**deps**) mise upgrade - ([644cf5c](https://github.com/weebo-si-operator/weebo-batlehub/commit/644cf5c9c06f800ec047df60145b5ba51521acef)) - Max Batleforc, Claude Opus 5.5
+
+- - -
+
 ## [v0.7.0](https://github.com/weebo-si-operator/weebo-batlehub/compare/93860c7efd7b2b7e7a2d58fbc10f7c13b4cdc446..v0.7.0) - 2026-11-14
 #### Features
 - (**chart**) networkPolicy.kind CiliumNetworkPolicy (kit v0.32.0) - ([d24e08b](https://github.com/weebo-si-operator/weebo-batlehub/commit/d24e08b54f3479c8afa1fe7c946d399fefedaad8)) - Max Batleforc, Claude Opus 5.5
