@@ -1,29 +1,29 @@
 {
   "label": "weebo-batlehub",
-  "startup_secs": 0.102055903,
-  "shutdown_secs": 0.01038312,
+  "startup_secs": 0.101584392,
+  "shutdown_secs": 0.010381624,
   "background_api_requests_per_min": 20.0,
   "phases": [
     {
       "name": "startup",
       "kind": "idle",
-      "wall_secs": 30.025969305,
+      "wall_secs": 30.056928844,
       "usage": {
         "samples": 121,
-        "rss_peak_mib": 23.33984375,
-        "rss_median_mib": 23.328125,
-        "cpu_seconds": 0.01,
-        "cpu_mean_millicores": 0.3333286296108204,
-        "cpu_peak_millicores": 39.823442607904084,
-        "rss_slope_mib_per_min": 0.3661195131162489,
-        "fds_max": 27,
-        "threads_max": 17
+        "rss_peak_mib": 26.63671875,
+        "rss_median_mib": 26.625,
+        "cpu_seconds": 0.02,
+        "cpu_mean_millicores": 0.6666580216454393,
+        "cpu_peak_millicores": 79.8851768812394,
+        "rss_slope_mib_per_min": 0.4394204517100102,
+        "fds_max": 23,
+        "threads_max": 5
       },
       "reconciles": 1.0,
       "reconcile_errors": 0.0,
-      "reconcile_p95_secs": 0.00975,
-      "api_requests": 25.991343565,
-      "api_requests_per_min": 51.93772757372104,
+      "reconcile_p95_secs": 0.02425,
+      "api_requests": 21.981023718666666,
+      "api_requests_per_min": 43.878781826483,
       "api_top": [
         [
           "PUT leases",
@@ -31,10 +31,6 @@
         ],
         [
           "GET leases",
-          6.0
-        ],
-        [
-          "LIST batlehublocalinstances",
           6.0
         ],
         [
@@ -56,6 +52,10 @@
         [
           "GET secrets",
           1.0
+        ],
+        [
+          "LIST configmaps",
+          1.0
         ]
       ],
       "objects": null,
@@ -64,23 +64,23 @@
     {
       "name": "warm-up burst",
       "kind": "load",
-      "wall_secs": 1.229517805,
+      "wall_secs": 1.637518546,
       "usage": {
-        "samples": 5,
-        "rss_peak_mib": 31.640625,
-        "rss_median_mib": 31.03125,
-        "cpu_seconds": 1.03,
-        "cpu_mean_millicores": 1029.2357122033034,
-        "cpu_peak_millicores": 1323.3053255761179,
-        "rss_slope_mib_per_min": 224.3776806053811,
-        "fds_max": 33,
-        "threads_max": 17
+        "samples": 7,
+        "rss_peak_mib": 31.3671875,
+        "rss_median_mib": 30.53125,
+        "cpu_seconds": 1.17,
+        "cpu_mean_millicores": 779.9274386708158,
+        "cpu_peak_millicores": 882.3179268377805,
+        "rss_slope_mib_per_min": 122.31276143854444,
+        "fds_max": 27,
+        "threads_max": 5
       },
       "reconciles": 200.0,
       "reconcile_errors": 0.0,
-      "reconcile_p95_secs": 0.02401459854014599,
-      "api_requests": 1199.5901607316666,
-      "api_requests_per_min": 58539.54237279223,
+      "reconcile_p95_secs": 0.02954545454545455,
+      "api_requests": 1199.4541604846668,
+      "api_requests_per_min": 43948.96766505385,
       "api_top": [
         [
           "PATCH batlehubpackagegrants",
@@ -112,28 +112,28 @@
         ]
       ],
       "objects": 200,
-      "convergence_secs": 1.201590322
+      "convergence_secs": 1.5899113310000001
     },
     {
       "name": "warm-up churn",
       "kind": "load",
-      "wall_secs": 0.857794989,
+      "wall_secs": 1.504559274,
       "usage": {
-        "samples": 3,
-        "rss_peak_mib": 32.4609375,
-        "rss_median_mib": 31.8984375,
-        "cpu_seconds": 0.7400000000000002,
-        "cpu_mean_millicores": 1479.9697434985644,
-        "cpu_peak_millicores": 1562.5429887127548,
-        "rss_slope_mib_per_min": 78.31073332889007,
-        "fds_max": 35,
-        "threads_max": 17
+        "samples": 6,
+        "rss_peak_mib": 31.83203125,
+        "rss_median_mib": 31.80078125,
+        "cpu_seconds": 1.07,
+        "cpu_mean_millicores": 856.4447113143952,
+        "cpu_peak_millicores": 922.9988602167988,
+        "rss_slope_mib_per_min": 16.82472420020006,
+        "fds_max": 30,
+        "threads_max": 5
       },
       "reconciles": 200.0,
       "reconcile_errors": 0.0,
-      "reconcile_p95_secs": 0.024055944055944058,
-      "api_requests": 798.714068337,
-      "api_requests_per_min": 55867.47965978151,
+      "reconcile_p95_secs": 0.04193548387096774,
+      "api_requests": 801.498480242,
+      "api_requests_per_min": 31962.787804742882,
       "api_top": [
         [
           "PATCH batlehubpackagegrants",
@@ -150,31 +150,43 @@
         [
           "LIST batlehubpackagegrants",
           2.0
+        ],
+        [
+          "GET endpoints",
+          1.0
+        ],
+        [
+          "GET endpointslices",
+          1.0
+        ],
+        [
+          "PUT leases",
+          1.0
         ]
       ],
       "objects": 200,
-      "convergence_secs": 0.830102286
+      "convergence_secs": 1.4572911020000001
     },
     {
       "name": "warm-up delete",
       "kind": "load",
-      "wall_secs": 1.286486573,
+      "wall_secs": 1.3131784579999999,
       "usage": {
-        "samples": 6,
-        "rss_peak_mib": 34.07421875,
-        "rss_median_mib": 34.06640625,
-        "cpu_seconds": 1.1399999999999997,
-        "cpu_mean_millicores": 912.4507776927231,
-        "cpu_peak_millicores": 1607.218209846606,
-        "rss_slope_mib_per_min": 71.20211539191038,
-        "fds_max": 34,
-        "threads_max": 17
+        "samples": 5,
+        "rss_peak_mib": 32.75390625,
+        "rss_median_mib": 32.1796875,
+        "cpu_seconds": 0.9099999999999997,
+        "cpu_mean_millicores": 909.1876372094025,
+        "cpu_peak_millicores": 949.3204562443615,
+        "rss_slope_mib_per_min": 45.045897138584124,
+        "fds_max": 32,
+        "threads_max": 5
       },
       "reconciles": 0.0,
       "reconcile_errors": 0.0,
       "reconcile_p95_secs": null,
-      "api_requests": 1001.5711711423334,
-      "api_requests_per_min": 46711.92963048515,
+      "api_requests": 998.5622738473334,
+      "api_requests_per_min": 45624.976609873695,
       "api_top": [
         [
           "POST events",
@@ -198,40 +210,32 @@
         ],
         [
           "LIST batlehubpackagegrants",
-          3.0
-        ],
-        [
-          "GET endpoints",
-          1.0
-        ],
-        [
-          "GET endpointslices",
-          1.0
+          2.0
         ]
       ],
       "objects": 200,
-      "convergence_secs": 1.25886377
+      "convergence_secs": 1.263004875
     },
     {
       "name": "baseline",
       "kind": "idle",
-      "wall_secs": 30.029785414,
+      "wall_secs": 30.049146235,
       "usage": {
         "samples": 120,
-        "rss_peak_mib": 34.08203125,
-        "rss_median_mib": 34.07421875,
-        "cpu_seconds": 0.0,
-        "cpu_mean_millicores": 0.0,
-        "cpu_peak_millicores": 0.0,
-        "rss_slope_mib_per_min": -0.021551127206526823,
-        "fds_max": 30,
-        "threads_max": 17
+        "rss_peak_mib": 32.89453125,
+        "rss_median_mib": 32.80078125,
+        "cpu_seconds": 0.009999999999999787,
+        "cpu_mean_millicores": 0.33614426760096505,
+        "cpu_peak_millicores": 40.088188402137476,
+        "rss_slope_mib_per_min": 0.15831881749682972,
+        "fds_max": 28,
+        "threads_max": 5
       },
       "reconciles": 0.0,
       "reconcile_errors": 0.0,
       "reconcile_p95_secs": null,
-      "api_requests": 15.990071528666668,
-      "api_requests_per_min": 31.948423156987403,
+      "api_requests": 15.983617921666667,
+      "api_requests_per_min": 31.914952518117698,
       "api_top": [
         [
           "PUT leases",
@@ -260,23 +264,23 @@
     {
       "name": "cycle burst",
       "kind": "load",
-      "wall_secs": 1.235172384,
+      "wall_secs": 1.700314127,
       "usage": {
-        "samples": 5,
-        "rss_peak_mib": 34.69921875,
-        "rss_median_mib": 34.4765625,
-        "cpu_seconds": 1.08,
-        "cpu_mean_millicores": 1078.9722228511787,
-        "cpu_peak_millicores": 1318.4427082107702,
-        "rss_slope_mib_per_min": 30.912942291914423,
-        "fds_max": 33,
-        "threads_max": 17
+        "samples": 7,
+        "rss_peak_mib": 33.390625,
+        "rss_median_mib": 33.05078125,
+        "cpu_seconds": 1.1800000000000002,
+        "cpu_mean_millicores": 786.5701613248136,
+        "cpu_peak_millicores": 921.201084082254,
+        "rss_slope_mib_per_min": 19.954055691294357,
+        "fds_max": 30,
+        "threads_max": 5
       },
       "reconciles": 200.0,
       "reconcile_errors": 0.0,
-      "reconcile_p95_secs": 0.02392857142857143,
-      "api_requests": 1198.588275872,
-      "api_requests_per_min": 58222.882476880244,
+      "reconcile_p95_secs": 0.03214285714285715,
+      "api_requests": 1201.4332286243334,
+      "api_requests_per_min": 42395.691815280676,
       "api_top": [
         [
           "PATCH batlehubpackagegrants",
@@ -301,31 +305,39 @@
         [
           "LIST batlehubpackagegrants",
           3.0
+        ],
+        [
+          "GET ",
+          1.0
+        ],
+        [
+          "GET leases",
+          1.0
         ]
       ],
       "objects": 200,
-      "convergence_secs": 1.20204201
+      "convergence_secs": 1.647080477
     },
     {
       "name": "cycle loaded",
       "kind": "idle",
-      "wall_secs": 30.031833104,
+      "wall_secs": 30.053293887,
       "usage": {
         "samples": 120,
-        "rss_peak_mib": 34.69921875,
-        "rss_median_mib": 34.69921875,
+        "rss_peak_mib": 33.390625,
+        "rss_median_mib": 33.390625,
         "cpu_seconds": 0.0,
         "cpu_mean_millicores": 0.0,
         "cpu_peak_millicores": 0.0,
         "rss_slope_mib_per_min": 0.0,
-        "fds_max": 30,
-        "threads_max": 17
+        "fds_max": 28,
+        "threads_max": 5
       },
       "reconciles": 0.0,
       "reconcile_errors": 0.0,
       "reconcile_p95_secs": null,
-      "api_requests": 15.989388965333333,
-      "api_requests_per_min": 31.944881106582216,
+      "api_requests": 15.982235371000002,
+      "api_requests_per_min": 31.907787740857295,
       "api_top": [
         [
           "PUT leases",
@@ -354,23 +366,23 @@
     {
       "name": "cycle churn",
       "kind": "load",
-      "wall_secs": 0.864491893,
+      "wall_secs": 1.491279809,
       "usage": {
-        "samples": 4,
-        "rss_peak_mib": 34.91796875,
-        "rss_median_mib": 34.80078125,
-        "cpu_seconds": 1.0999999999999996,
-        "cpu_mean_millicores": 1468.2244214557097,
-        "cpu_peak_millicores": 1564.21667766859,
-        "rss_slope_mib_per_min": 17.074802321601293,
-        "fds_max": 34,
-        "threads_max": 17
+        "samples": 6,
+        "rss_peak_mib": 33.84375,
+        "rss_median_mib": 33.75390625,
+        "cpu_seconds": 1.0500000000000007,
+        "cpu_mean_millicores": 840.1694137770012,
+        "cpu_peak_millicores": 1038.0465002911012,
+        "rss_slope_mib_per_min": 12.101595659328355,
+        "fds_max": 30,
+        "threads_max": 5
       },
       "reconciles": 200.0,
       "reconcile_errors": 0.0,
-      "reconcile_p95_secs": 0.024006622516556293,
-      "api_requests": 798.7118360356667,
-      "api_requests_per_min": 55434.53969919415,
+      "reconcile_p95_secs": 0.04338235294117647,
+      "api_requests": 798.5029067303333,
+      "api_requests_per_min": 32126.884649465534,
       "api_top": [
         [
           "PATCH batlehubpackagegrants",
@@ -390,28 +402,28 @@
         ]
       ],
       "objects": 200,
-      "convergence_secs": 0.836501261
+      "convergence_secs": 1.4430441410000001
     },
     {
       "name": "cycle delete",
       "kind": "load",
-      "wall_secs": 1.280375537,
+      "wall_secs": 1.342941296,
       "usage": {
         "samples": 5,
-        "rss_peak_mib": 36.3125,
-        "rss_median_mib": 36.23046875,
-        "cpu_seconds": 0.9700000000000006,
-        "cpu_mean_millicores": 971.043775925787,
-        "cpu_peak_millicores": 1490.7053634225258,
-        "rss_slope_mib_per_min": 69.53042695566974,
-        "fds_max": 33,
-        "threads_max": 17
+        "rss_peak_mib": 35.06640625,
+        "rss_median_mib": 34.92578125,
+        "cpu_seconds": 0.9400000000000004,
+        "cpu_mean_millicores": 939.8232427436212,
+        "cpu_peak_millicores": 1040.6836542316098,
+        "rss_slope_mib_per_min": 61.84832405899178,
+        "fds_max": 32,
+        "threads_max": 5
       },
       "reconciles": 0.0,
       "reconcile_errors": 0.0,
       "reconcile_p95_secs": null,
-      "api_requests": 999.5732081543333,
-      "api_requests_per_min": 46841.251457977516,
+      "api_requests": 998.5523529013333,
+      "api_requests_per_min": 44613.37316272386,
       "api_top": [
         [
           "POST events",
@@ -435,36 +447,32 @@
         ],
         [
           "LIST batlehubpackagegrants",
-          3.0
-        ],
-        [
-          "GET ",
-          1.0
+          2.0
         ]
       ],
       "objects": 200,
-      "convergence_secs": 1.249470517
+      "convergence_secs": 1.283076757
     },
     {
       "name": "final",
       "kind": "idle",
-      "wall_secs": 30.035912745,
+      "wall_secs": 30.055999704,
       "usage": {
-        "samples": 120,
-        "rss_peak_mib": 36.3125,
-        "rss_median_mib": 36.3125,
+        "samples": 121,
+        "rss_peak_mib": 35.09375,
+        "rss_median_mib": 35.08984375,
         "cpu_seconds": 0.009999999999999787,
-        "cpu_mean_millicores": 0.33613162299961125,
-        "cpu_peak_millicores": 39.858202849035585,
-        "rss_slope_mib_per_min": 0.0,
-        "fds_max": 30,
-        "threads_max": 17
+        "cpu_mean_millicores": 0.33333303832247624,
+        "cpu_peak_millicores": 40.08269830247523,
+        "rss_slope_mib_per_min": 0.010288235438199362,
+        "fds_max": 28,
+        "threads_max": 5
       },
       "reconciles": 0.0,
       "reconcile_errors": 0.0,
       "reconcile_p95_secs": null,
-      "api_requests": 15.988029085,
-      "api_requests_per_min": 31.937825670361526,
+      "api_requests": 15.981333432,
+      "api_requests_per_min": 31.903114698007784,
       "api_top": [
         [
           "PUT leases",
@@ -491,6 +499,6 @@
       "convergence_secs": null
     }
   ],
-  "measured_at": "2026-10-15T18:42:43.132098959Z",
-  "kit_version": "0.15.1"
+  "measured_at": "2026-12-07T14:34:35.751617462Z",
+  "kit_version": "0.34.0"
 }
