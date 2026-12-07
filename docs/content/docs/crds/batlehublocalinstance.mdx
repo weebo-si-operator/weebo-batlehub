@@ -94,8 +94,8 @@ spec:
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `key` | `string` | yes |  |  |
-| `name` | `string` | yes |  |  |
+| `key` | `string` | yes |  | The key in the `Secret`'s `data` holding the value. |
+| `name` | `string` | yes |  | The `Secret`'s `metadata.name`, in the CR's own namespace. |
 
 ### `spec.external.podSelector` [#spec.external.podSelector]
 
@@ -123,8 +123,8 @@ spec:
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `key` | `string` | yes |  |  |
-| `name` | `string` | yes |  |  |
+| `key` | `string` | yes |  | The key in the `Secret`'s `data` holding the value. |
+| `name` | `string` | yes |  | The `Secret`'s `metadata.name`, in the CR's own namespace. |
 
 ### `spec.managed` [#spec.managed]
 
@@ -428,8 +428,8 @@ spec:
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `key` | `string` | yes |  |  |
-| `name` | `string` | yes |  |  |
+| `key` | `string` | yes |  | The key in the `Secret`'s `data` holding the value. |
+| `name` | `string` | yes |  | The `Secret`'s `metadata.name`, in the CR's own namespace. |
 
 ### `spec.managed.env[]` [#spec.managed.env]
 
@@ -578,8 +578,8 @@ spec:
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `key` | `string` | yes |  |  |
-| `name` | `string` | yes |  |  |
+| `key` | `string` | yes |  | The key in the `Secret`'s `data` holding the value. |
+| `name` | `string` | yes |  | The `Secret`'s `metadata.name`, in the CR's own namespace. |
 
 ### `spec.managed.persistence` [#spec.managed.persistence]
 
