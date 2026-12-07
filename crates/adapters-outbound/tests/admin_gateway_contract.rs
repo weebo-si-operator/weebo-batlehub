@@ -1,7 +1,7 @@
 //! Contract test of `HttpAdminGateway` against a scripted BatleHub
 //! (`wiremock`): the requests it sends and how each answer maps onto a
-//! `GatewayError`. Response shapes follow BatleHub 1.6.0
-//! (`spec/batlehub-v1.6.0.json`, `/livez` from its source).
+//! `GatewayError`. Response shapes follow BatleHub 1.11.0
+//! (`spec/batlehub-v1.11.0.json`, `/livez` from its source).
 
 #![expect(
     clippy::unwrap_used,

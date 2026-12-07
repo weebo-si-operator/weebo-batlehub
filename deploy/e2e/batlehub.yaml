@@ -126,7 +126,7 @@ spec:
             - { name: writable, mountPath: /etc/batlehub }
       containers:
         - name: batlehub
-          image: ghcr.io/batlehub/batlehub:1.6.0
+          image: ghcr.io/batlehub/batlehub:1.11.0
           ports: [{ name: http, containerPort: 8080 }]
           readinessProbe:
             httpGet: { path: /livez, port: 8080 }

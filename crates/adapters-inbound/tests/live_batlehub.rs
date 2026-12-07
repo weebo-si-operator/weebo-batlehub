@@ -492,14 +492,15 @@ async fn governance(client: &Client, batlehub: &adapters_outbound::HttpAdminGate
         .await
         .unwrap();
     let message = reason_of(&grants, "billing", "GrantConflict").await;
-    assert!(message.contains("user:bob"), "{message}");
+    // Named as BatleHub stores it, `user:<provider>:bob`.
+    assert!(message.contains(":bob"), "{message}");
     let applied = grants.get("billing").await.unwrap().status.unwrap().applied;
     let alice = applied.iter().find(|a| a.subject == "user:alice").unwrap();
     // `releases:*` as BatleHub stores it.
     assert!(alice.stored.len() > 1, "{alice:?}");
     assert!(applied.iter().all(|a| a.subject != "user:bob"));
     let rows = batlehub.grants(&package).await.unwrap();
-    let bob = rows.iter().find(|r| r.subject == "user:bob").unwrap();
+    let bob = rows.iter().find(|r| r.is_for("user:bob")).unwrap();
     assert_eq!(bob.actions, ["releases:read"]);
 
     // An owner, and a version that doesn't exist.
@@ -541,8 +542,8 @@ async fn governance(client: &Client, batlehub: &adapters_outbound::HttpAdminGate
         .unwrap();
     reason_of(&grants, "billing", "Reconciled").await;
     let rows = batlehub.grants(&package).await.unwrap();
-    assert!(rows.iter().any(|r| r.subject == "user:alice"));
-    assert!(rows.iter().any(|r| r.subject == "user:bob"));
+    assert!(rows.iter().any(|r| r.is_for("user:alice")));
+    assert!(rows.iter().any(|r| r.is_for("user:bob")));
 
     // A policy and an exemption of a version: the operator holds
     // `gates:exempt` on the package through `billing`.
@@ -609,11 +610,11 @@ async fn governance(client: &Client, batlehub: &adapters_outbound::HttpAdminGate
         gone(&grants, name).await;
     }
     let rows = batlehub.grants(&package).await.unwrap();
-    assert!(rows.iter().all(|r| r.subject != "user:alice"), "{rows:?}");
-    assert!(rows.iter().any(|r| r.subject == "user:bob"));
+    assert!(rows.iter().all(|r| !r.is_for("user:alice")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.is_for("user:bob")));
     assert!(
         rows.iter()
-            .any(|r| r.subject == "user:carol" && r.from_ownership)
+            .any(|r| r.is_for("user:carol") && r.from_ownership)
     );
 }
 

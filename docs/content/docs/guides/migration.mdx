@@ -117,4 +117,6 @@ them at the console and list them in the CR, or leave them unmanaged. A
 policy changed at the console after its adoption is drift: its CR
 rewrites it (the importer warns). A CR that already exists and is bound to
 nothing is refused, because the operator may be writing its object right
-now. `--force` takes it over.
+now. `--force` takes it over. A CR already paused (`batlehub.weebo.io/import-pending`,
+left by an interrupted run or written so by hand or GitOps) keeps its
+spec: only its status is seeded, then it is unpaused.

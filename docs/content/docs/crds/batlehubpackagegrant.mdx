@@ -67,7 +67,7 @@ spec:
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `actions` | `string[]` | yes |  | Action patterns: `releases:read`, `releases:*`… BatleHub expands a pattern when it stores the grant (`status.applied[].stored`).<br /><br />Constraints: `minItems: 1`, `maxItems: 64` |
-| `subject` | `string` | yes |  | Who, as BatleHub spells it: `user:alice`, `group:oidc1:eng`, `role:user`, `*`.<br /><br />Constraints: `pattern: ^\S+$`, `minLength: 1`, `maxLength: 512` |
+| `subject` | `string` | yes |  | Who, as BatleHub spells it: `user:oidc1:alice`, `group:oidc1:eng`, `role:user`, `*`. A bare `user:alice` is stored scoped to the instance's one user provider, and refused when it has several.<br /><br />Constraints: `pattern: ^\S+$`, `minLength: 1`, `maxLength: 512` |
 
 ### `spec.instanceRef` [#spec.instanceRef]
 

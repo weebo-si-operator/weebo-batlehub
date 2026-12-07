@@ -20,7 +20,8 @@ Références : batlehub **v1.4.0** au moment de l'écriture (crate
 `batlehub-config`, chart Helm `helm/batlehub` 1.4.0, image
 `ghcr.io/batlehub/batlehub`), **v1.5.0** visée pour D4 (§11.1) mais qui
 ne les porte pas (Constats du M1), **v1.6.0** qui les porte (RFC 0037 de
-batlehub, D8 révisée) et sur laquelle tout est épinglé depuis le M2 ; kit
+batlehub, D8 révisée) et sur laquelle tout est épinglé du M2 jusqu'à la
+**v1.11.0** (section « BatleHub v1.11.0 » des jalons) ; kit
 **v0.14.2** (M0), **v0.14.3** (M1), **v0.15.0** (M2).
 
 ### Historique
@@ -2443,6 +2444,41 @@ compris) et constats de la revue qui l'attendaient :
   `weebo_batlehub_leader` apparaît dans la page « Metrics ».
 - **`pathPrefix`** : sans objet, l'opérateur n'a pas de configuration
   Vault.
+
+### BatleHub v1.11.0 (2026-12-07)
+
+`task gen:bump BATLEHUB_VERSION=1.11.0` (spec, client, `batlehub-config`,
+images des tests) ; `gen:bump` déplace désormais aussi
+`DEFAULT_IMAGE_TAG` (`api::managed`) et les tests qui la nomment, qu'il
+oubliait. Ce que la montée a demandé :
+
+- **`pending/apply`** prend un corps optionnel `{pending_id}` (409 si un
+  autre changement a été mis en attente entre-temps) : l'opérateur
+  n'envoie rien, comportement de la 1.6. `from-content` rend ce
+  `pending_id` et accepte un `base_hash` : non utilisés (facultatif).
+- **Patch `spec/patches/30-older-releases-readable.jq`** : les champs que
+  1.7–1.11 ont ajoutés comme requis aux réponses que l'opérateur décode
+  sans les lire (`ConfigContentResponse.content_hash`,
+  `ConfigWarning.{dismissible,accepted}`, `MeResponse.{verbs,registries}`)
+  restent optionnels, sinon une instance encore en 1.6–1.10 (external,
+  `image.tag` épinglé) ne se décode plus. Chaque bump y ajoute ce que sa
+  spec rend nouvellement requis.
+- **Sujets `user:` scopés** (batlehub #404, « authz (breaking) ») : un
+  `user:<id>` nu est stocké `user:<provider>:<id>` quand l'instance a un
+  seul fournisseur d'ids utilisateur, refusé (400) quand elle en a
+  plusieurs ; les lignes existantes sont réécrites au démarrage. Le
+  reconcile des grants retrouve la ligne d'un sujet nu par
+  `StoredGrant::is_for` (sinon : conflit non vu, réécriture à chaque
+  passe). Le `PUT …/grants` de 1.11 répond alors `actions: []` (il
+  compare la ligne scopée au sujet envoyé : bug côté batlehub, à
+  corriger là-bas) : la passerelle relit la ligne pour `stored`. Le
+  message de `GrantConflict` nomme le sujet tel que stocké.
+- Chemins, `PolicyDto`, exemptions, namespaces : inchangés.
+  `batlehub-config` 1.11 valide en plus `[cache] type`, `[stats]
+  dashboard_url`, `package_allowlist`… et classe ses nouvelles clés.
+- Instances managed sans `image.tag` : passent de 1.6.0 à 1.11.0 à la
+  montée de l'opérateur, en traversant la 1.10.0 dont l'upgrade n'est pas
+  rolling (guide « Managed instance » : épingler le tag ou `Recreate`).
 
 ## 11. Évolutions proposées
 

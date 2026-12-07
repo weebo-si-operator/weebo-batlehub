@@ -32,19 +32,19 @@ batlehub-client = { path = "crates/batlehub-client" }
 # Shared operator kit. To iterate on it locally, temporarily swap the
 # `git`/`tag` pair for `path = "../weebo-operator-kit/crates/<crate>"` —
 # never push with a path dependency (CI and container builds don't see it).
-weebo-kit-domain = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.34.0" }
-weebo-kit-api = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.34.0" }
-weebo-kit-application = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.34.0" }
-weebo-kit-adapters = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.34.0" }
-weebo-kit-runtime = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.34.0" }
-weebo-kit-testkit = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.34.0" }
-weebo-kit-perf = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.34.0" }
+weebo-kit-domain = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.38.0" }
+weebo-kit-api = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.38.0" }
+weebo-kit-application = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.38.0" }
+weebo-kit-adapters = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.38.0" }
+weebo-kit-runtime = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.38.0" }
+weebo-kit-testkit = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.38.0" }
+weebo-kit-perf = { git = "https://github.com/weebo-si-operator/weebo-operator-kit", tag = "v0.38.0" }
 
 # BatleHub's own configuration parser (merge, validation, reload tiers —
 # its RFC 0037), never a copy. Moved with the generated client and the
 # default image (`task gen:bump`): its tag is the BatleHub release the
 # operator targets.
-batlehub-config = { git = "https://github.com/batleforc/batlehub", tag = "v1.6.0" }
+batlehub-config = { git = "https://github.com/batleforc/batlehub", tag = "v1.11.0" }
 
 # Same versions as the kit: a mismatch would link two copies of
 # `kube`/`k8s-openapi` and the types wouldn't line up.

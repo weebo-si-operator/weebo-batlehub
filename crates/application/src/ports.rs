@@ -226,6 +226,24 @@ pub struct StoredGrant {
     pub granted_by: Option<String>,
 }
 
+impl StoredGrant {
+    /// Whether this row is the grant of `subject` as a spec names it.
+    /// BatleHub 1.11 stores a bare `user:<id>` scoped to its one user
+    /// provider, `user:<provider>:<id>` (with several it refuses the bare
+    /// form).
+    pub fn is_for(&self, subject: &str) -> bool {
+        self.subject == subject
+            || subject.strip_prefix("user:").is_some_and(|id| {
+                !id.contains(':')
+                    && self
+                        .subject
+                        .strip_prefix("user:")
+                        .and_then(|scoped| scoped.split_once(':'))
+                        .is_some_and(|(provider, rest)| !provider.is_empty() && rest == id)
+            })
+    }
+}
+
 /// What a grant write stored.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GrantWrite {
@@ -711,6 +729,23 @@ pub fn instance_reason(err: &InstanceError) -> ReasonCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bare_user_matches_its_scoped_row() {
+        let row = |subject: &str| StoredGrant {
+            subject: subject.into(),
+            ..StoredGrant::default()
+        };
+        assert!(row("user:oidc:alice").is_for("user:alice"));
+        assert!(row("user:alice").is_for("user:alice"));
+        assert!(row("user:oidc:alice").is_for("user:oidc:alice"));
+        assert!(row("group:eng").is_for("group:eng"));
+        assert!(!row("user:oidc:alice").is_for("user:bob"));
+        assert!(!row("user:oidc:alice").is_for("user:ldap:alice"));
+        assert!(!row("user::alice").is_for("user:alice"));
+        assert!(!row("group:oidc:alice").is_for("user:alice"));
+        assert!(!row("user:alice").is_for("user:oidc:alice"));
+    }
 
     #[test]
     fn neutral_errors_map_onto_reason_codes() {

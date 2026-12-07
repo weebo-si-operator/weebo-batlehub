@@ -504,7 +504,11 @@ impl AdminGateway for HttpAdminGateway {
 
     /// `POST /api/v1/admin/config/pending/apply` (`config:write`).
     async fn apply_pending(&self) -> Result<(), GatewayError> {
-        back_office_api::apply_pending_reload(&self.config)
+        // No `pending_id`: whatever is staged is applied, as before 1.11.
+        let params = back_office_api::ApplyPendingReloadParams {
+            apply_pending_request: None,
+        };
+        back_office_api::apply_pending_reload(&self.config, params)
             .await
             .map(|_| ())
             .map_err(|e| config_error("/api/v1/admin/config/pending/apply", e))
@@ -788,8 +792,20 @@ impl AdminGateway for HttpAdminGateway {
             return Err(governance_error(ENDPOINT, status, &body));
         }
         let written: Written = decode(ENDPOINT, &body)?;
+        let mut stored = written.actions;
+        // BatleHub 1.11 answers `[]` when it stored the subject scoped
+        // (`user:<provider>:<id>`): the row says what it holds.
+        if stored.is_empty() {
+            stored = self
+                .grants(node)
+                .await?
+                .into_iter()
+                .find(|row| row.is_for(subject))
+                .map(|row| row.actions)
+                .unwrap_or_default();
+        }
         Ok(GrantWrite {
-            stored: written.actions,
+            stored,
             warnings: written.warnings,
         })
     }

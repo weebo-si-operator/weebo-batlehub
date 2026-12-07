@@ -805,7 +805,10 @@ mod tests {
         let pod = &deployment["spec"]["template"];
         assert_eq!(pod["metadata"]["annotations"][CONFIG_HASH_ANNOTATION], "r1");
         let container = &pod["spec"]["containers"][0];
-        assert_eq!(container["image"], "ghcr.io/batlehub/batlehub:1.6.0");
+        assert_eq!(
+            container["image"],
+            format!("ghcr.io/batlehub/batlehub:{DEFAULT_IMAGE_TAG}")
+        );
         assert_eq!(
             container["args"],
             json!(["--config", "/etc/batlehub/config.toml"])
@@ -881,7 +884,7 @@ mod tests {
         );
         assert_eq!(
             worker["template"]["spec"]["containers"][0]["image"],
-            "ghcr.io/batlehub/batlehub-worker:1.6.0"
+            format!("ghcr.io/batlehub/batlehub-worker:{DEFAULT_IMAGE_TAG}")
         );
         let ingress = &objects[7].manifest["spec"]["rules"];
         assert_eq!(ingress.as_array().unwrap().len(), 2);

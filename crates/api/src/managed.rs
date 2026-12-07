@@ -18,7 +18,7 @@ use weebo_kit_api::LocalSecretKeyRef;
 /// The image BatleHub runs when `image.tag` is unset: the version this
 /// operator targets.
 pub const DEFAULT_IMAGE_REPOSITORY: &str = "ghcr.io/batlehub/batlehub";
-pub const DEFAULT_IMAGE_TAG: &str = "1.6.0";
+pub const DEFAULT_IMAGE_TAG: &str = "1.11.0";
 pub const DEFAULT_WORKER_REPOSITORY: &str = "ghcr.io/batlehub/batlehub-worker";
 /// The user id of the operator's generated token.
 pub const DEFAULT_OPERATOR_USER: &str = "weebo-batlehub-operator";
