@@ -144,7 +144,7 @@ impl Pass<'_> {
         let mut failures = Vec::new();
         for grant in desired {
             let requested = set(&grant.actions);
-            let row = current.iter().find(|r| r.subject == grant.subject);
+            let row = current.iter().find(|r| r.is_for(&grant.subject));
             let known = self.applied.iter().find(|a| a.subject == grant.subject);
             match (row, known) {
                 (Some(row), None) => {

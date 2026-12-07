@@ -34,7 +34,7 @@
             "type": "array"
           },
           "subject": {
-            "description": "Who, as BatleHub spells it: `user:alice`, `group:oidc1:eng`,\n`role:user`, `*`.",
+            "description": "Who, as BatleHub spells it: `user:oidc1:alice`, `group:oidc1:eng`,\n`role:user`, `*`. A bare `user:alice` is stored scoped to the\ninstance's one user provider, and refused when it has several.",
             "maxLength": 512,
             "minLength": 1,
             "pattern": "^\\S+$",

@@ -2,12 +2,16 @@
   "openapi": "3.1.0",
   "info": {
     "title": "batlehub-web",
-    "description": "",
+    "description": "BatleHub — a caching proxy and private registry for package managers. `/proxy/{registry}/…` speaks each client's own protocol; `/api/v1/…` is the console and admin API.",
+    "contact": {
+      "name": "BatleHub",
+      "url": "https://github.com/batlehub/batlehub"
+    },
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "version": "1.6.0"
+    "version": "1.11.0"
   },
   "paths": {
     "/.well-known/terraform.json": {
@@ -960,6 +964,9 @@
           "403": {
             "description": "`config:write` required"
           },
+          "409": {
+            "description": "The config file changed since `base_hash` was read"
+          },
           "503": {
             "description": "Hot reload disabled"
           }
@@ -1039,6 +1046,23 @@
         ],
         "summary": "Apply the current pending reload.",
         "operationId": "apply_pending_reload",
+        "requestBody": {
+          "description": "Optional: the id of the pending change being applied",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ApplyPendingRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Pending reload applied",
@@ -1057,7 +1081,10 @@
             "description": "No pending reload"
           },
           "409": {
-            "description": "Pending reload expired"
+            "description": "Pending reload expired, replaced by another one, or the config file changed since the editor loaded it"
+          },
+          "500": {
+            "description": "The config file could not be written; nothing was applied"
           },
           "503": {
             "description": "Hot reload disabled"
@@ -1138,7 +1165,7 @@
             "description": "Validation failure"
           },
           "403": {
-            "description": "`config:read` required"
+            "description": "`config:write` required"
           },
           "503": {
             "description": "Hot reload disabled"
@@ -1500,6 +1527,116 @@
         ]
       }
     },
+    "/api/v1/admin/findings": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "Findings across registries (RFC 0044 §5.2). `findings:read` per\nconfigured registry through `authorize_control`, never `authorize_grants`\n(which answers `Ok` under a shadow and for a registry with no hierarchy):\nthe registries it opens are bound into the query, and each row is then\nre-checked at its namespace, so a seal cuts the list as it cuts the\nper-version GET (T3, T3b, T3c).",
+        "operationId": "list_findings",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "query",
+            "description": "Only this registry. A filter, not a scope: one the caller may not\nread answers an empty page, not a `403`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "At or above this severity: `unknown`, `low`, `medium`, `high`, `critical`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scanner",
+            "in": "query",
+            "description": "Exactly this scanner (`osv`, `age`, …).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reference",
+            "in": "query",
+            "description": "A prefix of the advisory id, matched literally; at most 128 characters.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "verdict",
+            "in": "query",
+            "description": "Only findings of versions in this verdict state.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "`finding` (default: most severe first) or `reference` (one advisory's\nversions together).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based; default 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Default 50, at most 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of findings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown `severity`, `verdict` or `group`, a `reference` over 128 characters, or `per_page` over 200"
+          },
+          "403": {
+            "description": "`findings:read` is held on no registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/flags": {
       "get": {
         "tags": [
@@ -1743,6 +1880,46 @@
           },
           "403": {
             "description": "`cache:warm` required"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/instance-security": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "The security of the instance itself (RFC 0050 §4.5).",
+        "operationId": "instance_security",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "description": "`24h` or `7d`; anything else reads as `24h`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sign-ins, bans, token sources, static tokens, exemptions and warnings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSecurity"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`system:read` required"
           }
         },
         "security": [
@@ -2759,6 +2936,49 @@
         ]
       }
     },
+    "/api/v1/admin/registries/{name}": {
+      "get": {
+        "tags": [
+          "back-office"
+        ],
+        "summary": "One registry's configuration and health (RFC 0044 §4.4). `system:read`\nfirst, so an unknown name never answers an unauthorised caller; then each\nblock behind its own verb.",
+        "operationId": "get_registry_view",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The registry view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`system:read` required"
+          },
+          "404": {
+            "description": "No registry with that name"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/registries/{registry}/beta-channel": {
       "get": {
         "tags": [
@@ -2833,7 +3053,7 @@
             "description": "Member added"
           },
           "400": {
-            "description": "Invalid principal_type"
+            "description": "Invalid principal_type, or a bare user id while several identity providers are configured"
           },
           "403": {
             "description": "`owners:write` required"
@@ -2991,7 +3211,7 @@
             }
           },
           "403": {
-            "description": "`releases:yank` required"
+            "description": "`releases:yank` required, or explicit ownership of every package on a kind whose owners may yank"
           }
         },
         "security": [
@@ -3041,7 +3261,7 @@
             }
           },
           "403": {
-            "description": "`releases:yank` required"
+            "description": "`releases:yank` required, or explicit ownership of every package on a kind whose owners may yank"
           }
         },
         "security": [
@@ -3354,6 +3574,7 @@
         "tags": [
           "back-office"
         ],
+        "summary": "List the grants on a package, or on one of its versions.",
         "operationId": "list_grants",
         "parameters": [
           {
@@ -3415,6 +3636,7 @@
         "tags": [
           "back-office"
         ],
+        "summary": "Write a grant: a subject's verbs on a package or version node.",
         "operationId": "put_grant",
         "parameters": [
           {
@@ -3471,6 +3693,7 @@
         "tags": [
           "back-office"
         ],
+        "summary": "Remove a grant. Removing one that is already absent succeeds.",
         "operationId": "delete_grant",
         "parameters": [
           {
@@ -3899,7 +4122,7 @@
           {
             "name": "principal_id",
             "in": "path",
-            "description": "User ID or group name",
+            "description": "`<provider>:<user id>` or group name",
             "required": true,
             "schema": {
               "type": "string"
@@ -3930,7 +4153,7 @@
           "back-office"
         ],
         "summary": "Get the visibility of a package.",
-        "description": "Accessible by admins and members of the team that owns the package namespace.\nThe package name may contain slashes (e.g. `\"frontend/utils\"`).",
+        "description": "Accessible with the registry's `owners:read` (get) or `owners:write` (set)\npermission, or as a member of the team that owns the package namespace.\nThe package name may contain slashes (e.g. `\"frontend/utils\"`).",
         "operationId": "get_package_visibility",
         "parameters": [
           {
@@ -3964,7 +4187,7 @@
             }
           },
           "403": {
-            "description": "Admin role or namespace membership required"
+            "description": "Owners permission or namespace membership required"
           }
         },
         "security": [
@@ -3978,7 +4201,7 @@
           "back-office"
         ],
         "summary": "Set the visibility of a package (all versions simultaneously).",
-        "description": "Accessible by admins and members of the team that owns the package namespace.\nAccepted values: `\"public\"`, `\"internal\"`, `\"team\"`.\nThe package name may contain slashes (e.g. `\"frontend/utils\"`).",
+        "description": "Accessible with the registry's `owners:read` (get) or `owners:write` (set)\npermission, or as a member of the team that owns the package namespace.\nAccepted values: `\"public\"`, `\"internal\"`, `\"team\"`.\nThe package name may contain slashes (e.g. `\"frontend/utils\"`).",
         "operationId": "set_package_visibility",
         "parameters": [
           {
@@ -4018,7 +4241,7 @@
             "description": "Invalid visibility value"
           },
           "403": {
-            "description": "Admin role or namespace membership required"
+            "description": "Owners permission or namespace membership required"
           }
         },
         "security": [
@@ -5143,6 +5366,268 @@
         ]
       }
     },
+    "/api/v1/admin/scans": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "The scan queue and its failures (RFC 0044 §4.4). `quarantine:read` at the\ninstance tier, as RFC 0042's verdict listing (its decision 8); then rows\nonly from registries where the caller holds `quarantine:read`, each row\nre-checked at its namespace so a seal cuts the queue as it cuts the\nper-version GET, and `last_error` only with `findings:read` (T16).",
+        "operationId": "list_scans",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "query",
+            "description": "Only this registry. A filter, not a scope: one the caller may not\nread answers an empty page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "`queued`, `scanning` or `failed`; absent lists every open job.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based; default 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Default 50, at most 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of scan jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanQueuePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown `state`, or `per_page` over 200"
+          },
+          "403": {
+            "description": "`quarantine:read` at the instance tier required"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/security/coverage": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "Every registry the caller may see, protected or not, and how (RFC 0050\n§4.2 *Coverage*). Scanner names need `config:read`.",
+        "operationId": "security_coverage",
+        "responses": {
+          "200": {
+            "description": "One row per visible registry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`quarantine:read` at the instance tier required"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/security/coverage/{registry}": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "One registry's protection. A registry sealed for the caller answers as an\nunknown one: `404`.",
+        "operationId": "security_coverage_registry",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The registry's protection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageRow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`quarantine:read` at the instance tier required"
+          },
+          "404": {
+            "description": "An unknown registry, or one sealed for the caller"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/security/overview": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "The security console's overview: one line per domain the caller may\nread, and *needs a decision* (RFC 0050 §4.2).",
+        "operationId": "security_overview",
+        "responses": {
+          "200": {
+            "description": "The status strip and the items that need a decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityOverview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Neither `quarantine:read` nor `flags:read` at the instance tier"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/security/scanners": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "Live workers, the remaining queue and each scanner's last outcome (RFC\n0050 §4.2 *Scanners & worker*). The error class needs `findings:read`.",
+        "operationId": "security_scanners",
+        "responses": {
+          "200": {
+            "description": "Workers, queue and scanners",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannerHealth"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`quarantine:read` at the instance tier required"
+          },
+          "503": {
+            "description": "The scan queue did not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/security/trends": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "Daily holds, findings, refusals, flags and scans, summed over the\nregistries the caller may see (RFC 0050 §4.2 *Trends*).",
+        "operationId": "security_trends",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "description": "`7d`, `30d` or `90d`; anything else reads as `30d`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registry",
+            "in": "query",
+            "description": "One registry; absent sums every registry the caller may see.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One entry per UTC day of the window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityTrends"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`quarantine:read` at the instance tier required"
+          },
+          "404": {
+            "description": "An unknown registry, or one sealed for the caller"
+          },
+          "503": {
+            "description": "The history store did not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/stats": {
       "get": {
         "tags": [
@@ -5566,21 +6051,13 @@
         "tags": [
           "security"
         ],
-        "summary": "The verdicts of a registry, by state. `system:read`. Findings are\nincluded: the reader is an administrator, and the listing exists to\nanswer \"what is held, and why\" in one page.",
+        "summary": "The verdicts of a registry, by state. `quarantine:read` at the instance\ntier (RFC 0042 decision 8): the listing names every held coordinate of the\nregistry, private packages included, so the per-registry `quarantine:read`\nevery user holds is not enough. Findings need `findings:read` there too,\nand are emptied without it. Each row is then re-checked at its registry\nand namespace, so a seal cuts the listing as it cuts the per-version GET.",
         "operationId": "list_verdicts",
         "parameters": [
           {
             "name": "registry",
             "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "state",
-            "in": "query",
-            "description": "`allowed`, `warned`, `quarantined` or `denied`; absent lists every\nstate.",
+            "description": "One protected registry; absent lists every protected registry the\ncaller may read (an incident spans registries).",
             "required": false,
             "schema": {
               "type": [
@@ -5590,9 +6067,61 @@
             }
           },
           {
+            "name": "state",
+            "in": "query",
+            "description": "`allowed`, `warned`, `quarantined`, `denied`, or `held` (denied and\nquarantined); absent lists every state.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "description": "Only verdicts carrying this reason code (`SOC_VERDICT`, …).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based; default 1.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Default 100, at most 1000.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
-            "description": "Per state; default 100, at most 1000.",
+            "description": "The former name of `per_page`, still read when `per_page` is absent.",
             "required": false,
             "schema": {
               "type": [
@@ -5606,7 +6135,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The verdicts, newest first per state",
+            "description": "One page of verdicts, newest first, and the total",
             "content": {
               "application/json": {
                 "schema": {
@@ -5619,7 +6148,7 @@
             "description": "An unknown `state`"
           },
           "403": {
-            "description": "`system:read` required"
+            "description": "`quarantine:read` at the instance tier required"
           },
           "404": {
             "description": "The registry has no security profile"
@@ -5637,7 +6166,7 @@
         "tags": [
           "security"
         ],
-        "summary": "Queue a `Backfill` — the lowest priority — for every cached version of\na registry (RFC 0018 §4.2 *CLI*: `batlehub verdicts backfill`), so an\nestate that turned `[security]` on with a warm cache judges what it\nalready holds without a user waiting on any of it. `system:write`.",
+        "summary": "Queue a `Backfill` — the lowest priority — for every cached version of\na registry (RFC 0018 §4.2 *CLI*: `batlehub verdicts backfill`), so an\nestate that turned `[security]` on with a warm cache judges what it\nalready holds without a user waiting on any of it. `scans:run` (RFC 0042).",
         "operationId": "backfill_verdicts",
         "requestBody": {
           "content": {
@@ -5661,7 +6190,7 @@
             }
           },
           "403": {
-            "description": "`system:write` required"
+            "description": "`scans:run` required"
           },
           "404": {
             "description": "The registry has no security profile"
@@ -5679,7 +6208,7 @@
         "tags": [
           "security"
         ],
-        "summary": "Queue a `Rescan` for every verdict of a registry, or every verdict in\none state (RFC 0018 §4.2 *CLI*). `system:write`.",
+        "summary": "Queue a `Rescan` for every verdict of a registry, or every verdict in\none state (RFC 0018 §4.2 *CLI*). `scans:run` (RFC 0042).",
         "operationId": "bulk_rescan",
         "requestBody": {
           "content": {
@@ -5706,10 +6235,42 @@
             "description": "An unknown `state`"
           },
           "403": {
-            "description": "`system:write` required"
+            "description": "`scans:run` required"
           },
           "404": {
             "description": "The registry has no security profile"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/verdicts/summary": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "summary": "Verdict counts per state and recent holds, across every registry with a\n`[security]` profile. `quarantine:read` at the instance tier, as the\nlisting (RFC 0042 decision 8).",
+        "operationId": "verdict_summary",
+        "responses": {
+          "200": {
+            "description": "Counts and recent holds per registry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerdictSummaryResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`quarantine:read` at the instance tier required"
+          },
+          "404": {
+            "description": "No verdict store in this process"
           }
         },
         "security": [
@@ -5854,11 +6415,101 @@
         "description": "The returned `state` must match an entry this server created and has not yet\nconsumed, or nothing is exchanged. The caller then compares the echoed\n`oidc_state` against the value it kept locally — see `oidc_login` for why\nboth checks exist.",
         "operationId": "oidc_callback",
         "responses": {
+          "200": {
+            "description": "A CLI sign-in: the page asking the signed-in user to authorize the command line",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolDocument"
+                }
+              }
+            }
+          },
           "302": {
             "description": "Redirect to SPA with tokens or error"
           },
           "503": {
             "description": "OIDC not configured"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oidc/cli/confirm": {
+      "post": {
+        "tags": [
+          "front-office"
+        ],
+        "summary": "Answer the confirmation page of a loopback sign-in.",
+        "description": "`authorize` issues the one-time code and sends the browser to the CLI's\nloopback with it; anything else drops the sign-in. Either way the page's\ntoken is consumed, so a second answer finds nothing.",
+        "operationId": "oidc_cli_confirm",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CliConfirmForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sign-in was cancelled",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolDocument"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "Authorized: to the CLI's loopback with a one-time `oidc_code`"
+          },
+          "400": {
+            "description": "Unknown, expired or already-answered confirmation",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oidc/cli/exchange": {
+      "post": {
+        "tags": [
+          "front-office"
+        ],
+        "summary": "Redeem the one-time code a loopback sign-in handed the CLI.",
+        "description": "The code is consumed by the first attempt whatever its outcome, and every\nrefusal — unknown, expired, already used, wrong verifier — is the same 400,\nso the endpoint says nothing about which part was wrong.",
+        "operationId": "oidc_cli_exchange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CliExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tokens of the sign-in this CLI started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliExchangeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown, expired or already-used code, or a verifier that does not match"
           }
         }
       }
@@ -5889,6 +6540,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "return_to",
+            "in": "query",
+            "description": "The CLI's loopback listener, `http://127.0.0.1:<port>/callback` exactly; the callback redirects there with a one-time `oidc_code`, never the tokens",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "description": "Required with `return_to`: `BASE64URL(SHA256(verifier))`; the CLI presents the verifier to `/api/v1/auth/oidc/cli/exchange`",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5904,6 +6573,9 @@
           },
           "302": {
             "description": "Redirect to OIDC authorization endpoint"
+          },
+          "400": {
+            "description": "`state` too long, a `return_to` other than the loopback callback, or a `return_to` without a `code_challenge`"
           },
           "404": {
             "description": "Named provider not found"
@@ -5988,6 +6660,7 @@
         "tags": [
           "front-office"
         ],
+        "summary": "List the caller's active API tokens.",
         "operationId": "list_tokens",
         "responses": {
           "200": {
@@ -6017,6 +6690,7 @@
         "tags": [
           "front-office"
         ],
+        "summary": "Create a personal API token. Only an OIDC session can mint one.",
         "operationId": "create_token",
         "requestBody": {
           "content": {
@@ -6058,6 +6732,7 @@
         "tags": [
           "front-office"
         ],
+        "summary": "Revoke one of the caller's API tokens.",
         "operationId": "revoke_token",
         "parameters": [
           {
@@ -6928,6 +7603,19 @@
               ],
               "format": "int64"
             }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "description": "`success` (the default): what was served. `denied`: what was refused\n— the coordinate, the time and the refusal's code, never the\noperator's free-text reason (RFC 0040 §6.1, T3).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "denied"
+              ]
+            }
           }
         ],
         "responses": {
@@ -6939,6 +7627,39 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/MyDownloadDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/limits": {
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "summary": "The caller's own rate-limit counters, per registry.",
+        "description": "Read without spending a request: the proxy only ever said the ceiling\n(`X-RateLimit-Limit`), so a developer learned how close they were by being\nrefused. One row for their own counter in each accessible registry that has\na `[registries.rate_limit]`, and one per group of theirs that the registry\ngives its own ceiling. A registry with no limit, or one the caller cannot\nreach, does not appear — the same rule as `/api/v1/me/quota`.\n\nTakes no `user_id`: the subject is the token's.",
+        "operationId": "my_limits",
+        "responses": {
+          "200": {
+            "description": "The caller's rate-limit counters in the current window, per registry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyRateLimitDto"
                   }
                 }
               }
@@ -7090,6 +7811,35 @@
         ]
       }
     },
+    "/api/v1/mise/auto-wire": {
+      "get": {
+        "tags": [
+          "front-office"
+        ],
+        "summary": "The mise rule of this instance's wire.",
+        "operationId": "mise_auto_wire",
+        "responses": {
+          "200": {
+            "description": "The url_replacements rule, filtered to the caller's registries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiseAutoWire"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mise-versions registry has auto_wire enabled"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/packages": {
       "get": {
         "tags": [
@@ -7097,7 +7847,7 @@
         ],
         "summary": "List packages visible to the current user.",
         "description": "Only packages from registries the caller's role can access are returned.\nBlocked packages are shown with their block reason.",
-        "operationId": "list_packages",
+        "operationId": "list_visible_packages",
         "parameters": [
           {
             "name": "registry",
@@ -7119,6 +7869,15 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "blocked",
+            "in": "query",
+            "description": "Only blocked versions, filtered before the page is cut",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -7166,7 +7925,7 @@
         "tags": [
           "front-office"
         ],
-        "summary": "Check why a specific package is or isn't accessible for the current user.",
+        "summary": "Why a version is or is not pullable by the caller, now and when it will\nbe (RFC 0040 §6.1): every cause the download funnel checks, in its order.",
         "operationId": "check_access",
         "parameters": [
           {
@@ -7188,9 +7947,13 @@
           {
             "name": "version",
             "in": "query",
-            "required": true,
+            "description": "Absent: explain resolution — which version a client asking for the\nnewest receives, and the state of the newest ten (RFC 0040 §4.8).",
+            "required": false,
             "schema": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -7207,7 +7970,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Access check result",
+            "description": "The pullability answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -7215,6 +7978,51 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "No such package, or one the caller may not see — alike"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/packages/access/batch": {
+      "post": {
+        "tags": [
+          "front-office"
+        ],
+        "summary": "The pullability of up to 50 versions, for `batlehub-cli check`\n(RFC 0040 §6.1, decision 37). Answered from cached metadata only: a version\nthis instance has not resolved yet waits as \"not yet resolved\", and so does\none not answered within 10 seconds — a batch never fetches upstream. Each\nitem is charged to the caller's rate-limit bucket of its registry, as the\ndownload would be.",
+        "operationId": "check_access_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "One answer per item, in request order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessBatchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than 50 items"
+          },
+          "429": {
+            "description": "An item exceeded its registry's rate limit"
           }
         },
         "security": [
@@ -7324,7 +8132,7 @@
             "description": "Unknown format"
           },
           "403": {
-            "description": "`system:read` required"
+            "description": "`packages:read` required"
           }
         },
         "security": [
@@ -7397,7 +8205,7 @@
             "description": "Authentication required"
           },
           "404": {
-            "description": "No SBOM found for this artifact"
+            "description": "No SBOM found for this artifact, or the caller cannot read it"
           }
         },
         "security": [
@@ -7627,7 +8435,7 @@
           "notifications"
         ],
         "summary": "Receive an event from an external system.",
-        "description": "If a `secret` is configured for this webhook, the request must include a\n`X-Hub-Signature-256: sha256=<hmac-hex>` header computed over the raw body.",
+        "description": "If a `secret` is configured for this webhook, the request must include\n`X-BatleHub-Timestamp: <unix seconds>` and\n`X-Hub-Signature-256: sha256=<hmac-hex>` computed over `\"{timestamp}.{body}\"`.\nA timestamp more than 300 s from the server's clock is refused like a bad\nsignature, so a captured request cannot be replayed later.",
         "operationId": "receive_inbound_webhook",
         "parameters": [
           {
@@ -7951,21 +8759,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Tag set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MessageResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied"
-          },
           "404": {
-            "description": "Unknown registry, or not in local/hybrid mode"
+            "description": "Unknown registry"
           },
           "501": {
             "description": "Tag writes are not implemented for this registry"
@@ -9150,11 +9945,139 @@
         ]
       }
     },
+    "/proxy/{registry}/api/stacks": {
+      "post": {
+        "tags": [
+          "proxy/devfile"
+        ],
+        "summary": "Publish one stack version — the bundle `batlehub-cli publish` packs from a stack directory (RFC 0039 §4.3).",
+        "operationId": "devfile_publish",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "An uncompressed tar of devfile.yaml, an optional archive.tar and optional starter-projects/{name}.zip",
+          "content": {
+            "application/x-tar": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Stored; the digest is the manifest's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevfilePublished"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A member that is not one of the three, or a devfile with no valid metadata.name and metadata.version"
+          },
+          "403": {
+            "description": "Access denied, or a first publish of a name upstream lists without devfile:stack:claim"
+          },
+          "404": {
+            "description": "Unknown registry, or mode = proxy"
+          },
+          "409": {
+            "description": "That version is already published"
+          },
+          "503": {
+            "description": "Whether upstream lists the name could not be decided"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/api/stacks/{stack}/{version}": {
+      "delete": {
+        "tags": [
+          "proxy/devfile"
+        ],
+        "summary": "Delete a published stack version (`releases:delete`); deleting the last one releases the name.",
+        "operationId": "devfile_delete",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stack",
+            "in": "path",
+            "description": "Stack name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Stack version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevfileDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a stack name or version"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Not published here, unknown registry, or mode = proxy"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/proxy/{registry}/api/updates/upload": {
       "post": {
         "tags": [
           "proxy/jetbrains-marketplace"
         ],
+        "summary": "Publish a plugin version (the marketplace `updates/upload` API).",
         "operationId": "jbm_upload",
         "parameters": [
           {
@@ -9693,7 +10616,7 @@
             }
           },
           "400": {
-            "description": "Malformed signature headers"
+            "description": "Malformed signature headers, or a gemspec field outside its grammar"
           },
           "403": {
             "description": "Access denied or quota exceeded"
@@ -10499,7 +11422,7 @@
           "proxy/forgejo"
         ],
         "summary": "Download a release asset by its Forgejo attachment uuid.",
-        "description": "`{forge}/attachments/{uuid}` is how Forgejo addresses a release asset\nwithout naming its repository, and clients build that URL themselves rather\nthan follow the release document — `mise`'s `forgejo:` backend uses it for\nevery asset it installs, and never the `browser_download_url` this proxy\nrewrites. Without this route there is no URL such a client could be pointed\nat, so its download goes to the forge: past the rule chain, the cache and\nthe audit trail, and in a closed world nowhere at all.\n\nThe uuid names no repository, so the coordinate is the one remembered when\nthis instance served the release document the uuid came from (see\n[`batlehub_core::services::forge_attachments`]). A uuid nothing was\nremembered for is a `404`: this is a route onto what this instance has\nserved, not an opaque relay for the forge's attachment space.",
+        "description": "`{forge}/attachments/{uuid}` is how Forgejo addresses a release asset\nwithout naming its repository, and clients build that URL themselves rather\nthan follow the release document — `mise`'s `forgejo:` backend uses it for\nevery asset it installs, and never the `browser_download_url` this proxy\nrewrites. Without this route there is no URL such a client could be pointed\nat, so its download goes to the forge: past the rule chain, the cache and\nthe audit trail, and in a closed world nowhere at all.\n\nThe uuid names no repository, so the coordinate is the one remembered when\nthis instance served the release document the uuid came from (see\n[`batlehub_core::services::forge::forge_attachments`]). A uuid nothing was\nremembered for is a `404`: this is a route onto what this instance has\nserved, not an opaque relay for the forge's attachment space.",
         "operationId": "fj_attachment",
         "parameters": [
           {
@@ -12108,6 +13031,566 @@
         ]
       }
     },
+    "/proxy/{registry}/godist/index.json": {
+      "get": {
+        "tags": [
+          "proxy/godist"
+        ],
+        "summary": "Go's release document, blocked releases removed.",
+        "operationId": "godist_index_json",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Go's release document (go.dev/dl/?mode=json&include=all), blocked releases removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UpstreamDocument"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/godist/info/refs": {
+      "get": {
+        "tags": [
+          "proxy/godist"
+        ],
+        "summary": "Go's releases as git tags, for `git ls-remote` (mise's `go.repo`).",
+        "description": "The *dumb* HTTP ref list: `<sha>\\trefs/tags/go{version}` per release of\nthe filtered document, so a blocked release is absent. git sends\n`?service=git-upload-pack` (and may send `Git-Protocol: version=2`); a\n`text/plain` answer is how a dumb server replies to both, and `ls-remote`\nneeds nothing more. The object ids are the SHA-1 of the ref name, not\ncommits — nothing can be fetched from this \"repository\".",
+        "operationId": "godist_info_refs",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`<sha1-of-ref>\\trefs/tags/go{version}` per listed release, blocked releases removed (git's dumb HTTP ref list)",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolDocument"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/godist/{file}": {
+      "get": {
+        "tags": [
+          "proxy/godist"
+        ],
+        "summary": "One archive of one Go release, or its `.sha256`.",
+        "operationId": "godist_file",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "description": "go{version}.{os}-{arch}.{tar.gz|zip}, optionally with .sha256 (e.g. go1.25.4.linux-amd64.tar.gz)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archive (cached, verified against the release document's sha256) or its sha256 as 64 hex digits",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactBytes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a Go archive file name"
+          },
+          "403": {
+            "description": "Access denied, or the release is blocked"
+          },
+          "404": {
+            "description": "Not in the release document, or unknown registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/helm/api/charts": {
+      "get": {
+        "tags": [
+          "proxy/helm"
+        ],
+        "summary": "Every chart published here and its versions — ChartMuseum's listing, paged by chart with `offset`/`limit`.",
+        "operationId": "helm_api_list",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Charts to skip",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Charts to return",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chart name → its versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamDocument"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry, or mode = proxy"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "proxy/helm"
+        ],
+        "summary": "Publish a packaged chart — ChartMuseum's upload, the call `helm cm-push` makes.",
+        "operationId": "helm_publish",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "description": "Accepted for `helm cm-push --force` and ignored: a published version is never replaced",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The .tgz as the body, or multipart/form-data with `chart` and optional `prov`",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelmSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a packaged chart, or its Chart.yaml names no valid name or version"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry, or mode = proxy"
+          },
+          "409": {
+            "description": "That version is already published, with or without `?force`"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/helm/api/charts/{name}": {
+      "get": {
+        "tags": [
+          "proxy/helm"
+        ],
+        "summary": "One chart's versions as ChartMuseum lists them.",
+        "operationId": "helm_api_chart",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Chart name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chart's versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UpstreamDocument"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a chart name"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "No such chart, unknown registry, or mode = proxy"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/helm/api/charts/{name}/{version}": {
+      "get": {
+        "tags": [
+          "proxy/helm"
+        ],
+        "summary": "One chart version as ChartMuseum describes it.",
+        "operationId": "helm_api_version",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Chart name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Chart version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chart version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a chart coordinate"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Not published here, unknown registry, or mode = proxy"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "proxy/helm"
+        ],
+        "summary": "Delete a published chart version (`releases:delete`); it leaves the next index.",
+        "operationId": "helm_delete",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Chart name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Chart version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelmDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a chart coordinate"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Not published here, unknown registry, or mode = proxy"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/helm/charts/{file}": {
+      "get": {
+        "tags": [
+          "proxy/helm"
+        ],
+        "summary": "A chart archive, or with `.prov` appended its provenance file — byte-exact, fetched from the URL the upstream index names.",
+        "operationId": "helm_chart",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "description": "{name}-{version}.tgz or {name}-{version}.tgz.prov",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archive or its provenance file",
+            "content": {
+              "application/gzip": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactBytes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a chart file name"
+          },
+          "403": {
+            "description": "Blocked version or access denied"
+          },
+          "404": {
+            "description": "Not in the index, no provenance, or unknown registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/helm/index.yaml": {
+      "get": {
+        "tags": [
+          "proxy/helm"
+        ],
+        "summary": "The repository index `helm repo add` and `helm repo update` fetch — blocked versions removed, every chart URL on this host.",
+        "operationId": "helm_index",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "index.yaml, filtered and rewritten",
+            "content": {
+              "text/yaml": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolDocument"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry"
+          },
+          "502": {
+            "description": "The upstream index could not be read"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/proxy/{registry}/index": {
       "get": {
         "tags": [
@@ -12533,7 +14016,7 @@
         "tags": [
           "proxy/jetbrains"
         ],
-        "summary": "Serve a file from a JetBrains download repository\n(`GET /proxy/{registry}/jetbrains/{path}`).",
+        "summary": "Serve a file from a JetBrains download repository.",
         "operationId": "jetbrains_get",
         "parameters": [
           {
@@ -12837,6 +14320,546 @@
           },
           "409": {
             "description": "Version already published"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-java/dl/{path}": {
+      "get": {
+        "tags": [
+          "proxy/mise-java"
+        ],
+        "summary": "One archive, by its row's URL.",
+        "operationId": "mise_java_download",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "description": "A row's URL without its scheme: {host}/{path} (e.g. cdn.azul.com/zulu/bin/zulu21.38.21-ca-jdk21.0.5-linux_x64.tar.gz)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archive (cached, verified against the row's checksum when it has a SHA-256, SHA-512 or SHA-1 one)",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactBytes"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied, or the build is blocked"
+          },
+          "404": {
+            "description": "No row of this registry's documents names this URL, or unknown registry"
+          },
+          "502": {
+            "description": "The vendor failed, or redirected off https, vendor_hosts and redirect_hosts"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-java/jvm/{release_type}/{os}/{arch}.json": {
+      "get": {
+        "tags": [
+          "proxy/mise-java"
+        ],
+        "summary": "One metadata document, filtered.",
+        "operationId": "mise_java_document",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "release_type",
+            "in": "path",
+            "description": "ga or ea, as the registry's release_types allow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "os",
+            "in": "path",
+            "description": "linux, macosx, windows or alpine-linux",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arch",
+            "in": "path",
+            "description": "x86_64, aarch64, i686, arm32-vfp-hflt, ppc64le, s390x or riscv64",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "mise-java's metadata rows for the platform: rows outside vendor_hosts, blocked builds and builds younger than the age gate removed; URLs unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UpstreamDocument"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry, platform or release type"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/_registry/latest.tar.zst": {
+      "get": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "The registry archive mise floats, with this instance's overlay tools\nmerged in (§4.2). With the overlay off it is the public archive, checked\n(§15 Q17). Air-gapped with nothing cached, it is the raw archive a bundle\ncarried in, merged with this instance's overlay (§15 Q3).",
+        "operationId": "mise_versions_registry_archive",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "raw",
+            "in": "query",
+            "description": "`1`: the upstream archive as fetched and checked, without the overlay — what `batlehub-cli mise export --include-mise-registry` carries",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "mise's registry archive, the overlay merged in",
+            "content": {
+              "application/zstd": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamDocument"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "auto_wire is not enabled on this registry"
+          },
+          "503": {
+            "description": "The upstream archive is unavailable and none is held"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/_wire-answer/{outcome}": {
+      "get": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "The wire's own answer: a bounce, `not_wired`, a malformed path, or the\nair-gap sink — behind read on this registry. Reached only as a rewrite;\ncalled directly it is `404` and nothing else.",
+        "operationId": "mise_versions_wire_answer",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "path",
+            "description": "`bounce`, `not-wired`, `malformed` or `sink` — set by the wire, not the client",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "307": {
+            "description": "The origin, for a wired prefix with no typed rule; `Location` is the URL mise asked for"
+          },
+          "400": {
+            "description": "A malformed wire path"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Not wired, or not reached through the wire"
+          },
+          "501": {
+            "description": "Air gap: recorded, this host has no mirror"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/api/github/{tail}": {
+      "get": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "The GitHub mirror's API family — refused with the `503` that makes mise ask\napi.github.com instead (RFC 0043 §11, decision 5).",
+        "operationId": "mise_versions_github_api",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tail",
+            "in": "path",
+            "description": "Anything under `api/github/`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry"
+          },
+          "503": {
+            "description": "Not mirrored here: mise falls back to api.github.com"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/api/tools/{tool}": {
+      "post": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "The install beacon of mise 2026.5–2026.10 — answered here, sent nowhere.",
+        "operationId": "mise_versions_beacon_tools",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tool",
+            "in": "path",
+            "description": "Tool name, as mise sends it",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Absorbed: nothing stored, nothing forwarded"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/api/track": {
+      "post": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "The install beacon of mise 2026.1–2026.4 — answered here, sent nowhere.",
+        "operationId": "mise_versions_beacon_track",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Absorbed: nothing stored, nothing forwarded"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/data/github/{tail}": {
+      "get": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "The GitHub mirror's whole-list family — refused like the API family.",
+        "operationId": "mise_versions_github_data",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tail",
+            "in": "path",
+            "description": "Anything under `data/github/`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry"
+          },
+          "503": {
+            "description": "Not mirrored here: mise falls back to api.github.com"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/data/{file}": {
+      "get": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "A tool's version list, blocked and too-young versions removed — or the\npython-build-standalone index, blocked and too-young builds removed.",
+        "operationId": "mise_versions_data",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "description": "`{tool}.toml`, or `python-precompiled-{triple}.gz`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version list as TOML, or the gzipped python index, both filtered",
+            "content": {
+              "application/toml": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsafe tool name"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown tool or file, unknown registry, or an air-gapped listing"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/t": {
+      "get": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "The install beacon of mise 2026.11 and later — answered here, sent nowhere.",
+        "operationId": "mise_versions_beacon",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Absorbed: nothing stored, nothing forwarded"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/mise-versions/tools/{file}": {
+      "get": {
+        "tags": [
+          "proxy/mise-versions"
+        ],
+        "summary": "The same documents under the path mise 2026.1.0–2026.6.5 asks for its\nversion lists (RFC 0043 §11, decision 4), and the one mise 2026.9.5 still\nasks for the python index (`fetch_precompiled_remote_versions`).",
+        "operationId": "mise_versions_tools",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "As `data/{file}`",
+            "content": {
+              "application/toml": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolDocument"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -14869,6 +16892,110 @@
           },
           "404": {
             "description": "Crate not found in index"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/proxy/{registry}/repos/{owner}/{repo}/attestations/{digest}": {
+      "get": {
+        "tags": [
+          "proxy/github"
+        ],
+        "summary": "GitHub's attestations for one asset digest, every bundle inlined.",
+        "description": "mise sends no credential on this call, so it is read as anonymous\n`releases:read`. A `404` is GitHub's, for a repository the registry can\nsee; every other failure is a `403`, `502` or `503`, never a `404`.",
+        "operationId": "github_attestations",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "path",
+            "description": "Repository owner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "description": "Repository name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "`sha256:` + 64 hex, or `sha512:` + 128 hex",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Page size, at most 100.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "predicate_type",
+            "in": "query",
+            "description": "The predicate type filter, a URI of at most 256 characters.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GitHub's attestations document, bundles inlined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query parameter out of bounds, or not a repository name"
+          },
+          "403": {
+            "description": "`releases:read` refused"
+          },
+          "404": {
+            "description": "GitHub has no attestations for this digest"
+          },
+          "502": {
+            "description": "GitHub or its blob host failed, or the repository is not visible to the registry"
+          },
+          "503": {
+            "description": "Not a github registry"
           }
         },
         "security": [
@@ -17555,6 +19682,94 @@
             "bearer_token": []
           }
         ]
+      },
+      "put": {
+        "tags": [
+          "proxy/terraform"
+        ],
+        "summary": "Upload a locally published provider version's `SHA256SUMS` (issue #281).",
+        "description": "The publisher's checksum list, as goreleaser writes it\n(`terraform-provider-{type}_{version}_SHA256SUMS`). Refused with `400` when\nit does not list every platform of the version's manifest with the\nmanifest's hash. Its signature goes to `…/shasums.sig`, after it: a new\nlist drops the signature over the previous one.",
+        "operationId": "terraform_provider_shasums_upload",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "description": "Provider namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ptype",
+            "in": "path",
+            "description": "Provider type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Provider version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Checksum list stored; a signature over the previous one is dropped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or disagrees with the manifest"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Ownership denied"
+          },
+          "404": {
+            "description": "Registry or version not found, or not in local/hybrid mode"
+          },
+          "413": {
+            "description": "Larger than 1 MiB"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
       }
     },
     "/proxy/{registry}/v1/providers/{namespace}/{ptype}/{version}/shasums.sig": {
@@ -17618,6 +19833,96 @@
           },
           "404": {
             "description": "Unknown provider or no signature"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "proxy/terraform"
+        ],
+        "summary": "Upload the detached GPG signature over a provider version's `SHA256SUMS`\n(issue #281). Checked against the namespace's signing keys\n(`namespace signing-key set`) and the stored list before it is stored; one\nthis instance cannot check is stored unverified, and Terraform still checks it.",
+        "operationId": "terraform_provider_shasums_sig_upload",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "description": "Provider namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ptype",
+            "in": "path",
+            "description": "Provider type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Provider version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactBytes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signature stored, verified against the namespace's keys when they and it can be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty, malformed, signed by a key the namespace does not register, or does not verify"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Ownership denied"
+          },
+          "404": {
+            "description": "Registry or version not found, or not in local/hybrid mode"
+          },
+          "409": {
+            "description": "No SHA256SUMS uploaded for this version yet"
+          },
+          "413": {
+            "description": "Larger than 64 KiB"
           }
         },
         "security": [
@@ -19259,68 +21564,6 @@
         ]
       }
     },
-    "/proxy/{registry}/{name}": {
-      "put": {
-        "tags": [
-          "proxy/npm"
-        ],
-        "summary": "Publish a new npm package version (`npm publish`).",
-        "description": "Accepts the standard npm publish wire format: a JSON body containing the\npackage metadata under `versions` and the base64-encoded tarball under\n`_attachments`.",
-        "operationId": "npm_publish",
-        "parameters": [
-          {
-            "name": "registry",
-            "in": "path",
-            "description": "Registry name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "description": "Package name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "npm publish payload",
-          "content": {
-            "application/json": {}
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Package published",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NpmPublishResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid payload"
-          },
-          "403": {
-            "description": "Access denied"
-          },
-          "409": {
-            "description": "Version already published"
-          }
-        },
-        "security": [
-          {
-            "bearer_token": []
-          }
-        ]
-      }
-    },
     "/proxy/{registry}/{name}/{version}/download": {
       "get": {
         "tags": [
@@ -19954,7 +22197,7 @@
           "proxy/github"
         ],
         "summary": "Download a GitHub source tarball.",
-        "operationId": "download_tarball",
+        "operationId": "github_download_tarball",
         "parameters": [
           {
             "name": "registry",
@@ -20131,6 +22374,66 @@
           },
           "404": {
             "description": "Unknown registry"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "proxy/npm"
+        ],
+        "summary": "Publish a new npm package version (`npm publish`).",
+        "description": "Accepts the standard npm publish wire format: a JSON body containing the\npackage metadata under `versions` and the base64-encoded tarball under\n`_attachments`.",
+        "operationId": "npm_publish",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "description": "Registry name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package",
+            "in": "path",
+            "description": "Package name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "npm publish payload",
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Package published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NpmPublishResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Version already published"
           }
         },
         "security": [
@@ -21078,6 +23381,74 @@
           "auditlifecyclerun"
         ]
       },
+      "AccessBatchAnswer": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AccessCheckResponse"
+          },
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "$ref": "#/components/schemas/BatchNotFound"
+              }
+            }
+          }
+        ],
+        "description": "One item's answer: the single endpoint's body, or `not_found` — the same\nfor an unknown coordinate and one the caller may not see (T1)."
+      },
+      "AccessBatchItem": {
+        "type": "object",
+        "required": [
+          "registry",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "registry": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessBatchRequest": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessBatchItem"
+            },
+            "description": "At most 50."
+          }
+        }
+      },
+      "AccessBatchResponse": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessBatchAnswer"
+            },
+            "description": "In request order."
+          }
+        }
+      },
       "AccessCheckRequest": {
         "type": "object",
         "required": [
@@ -21134,11 +23505,26 @@
         "type": "object",
         "required": [
           "package",
-          "can_access"
+          "can_access",
+          "headline",
+          "causes",
+          "versions"
         ],
         "properties": {
           "can_access": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "`headline == pullable`, kept for the callers written before the causes."
+          },
+          "causes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cause"
+            },
+            "description": "Every cause the download checks, in the order it checks them."
+          },
+          "headline": {
+            "$ref": "#/components/schemas/Headline",
+            "description": "`pullable`, `waiting` or `refused` (RFC 0040 §4.8)."
           },
           "package": {
             "$ref": "#/components/schemas/PackageIdentifierDto"
@@ -21154,7 +23540,30 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The first cause that refuses or waits, as one line."
+          },
+          "resolved_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With no version asked: the newest stable version pullable now."
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For `waiting`: when it lifts, if every waiting cause is a clock."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pullability"
+            },
+            "description": "With no version asked: the newest versions and their answers, newest\nfirst. Empty when a version was asked."
           }
         }
       },
@@ -21199,6 +23608,13 @@
                 "type": "null"
               }
             ]
+          },
+          "reason_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stable code of a refusal (`MIN_AGE_NOT_MET`, `BLOCK_LIST`, …),\nbeside the free-text `deny_reason`: what `GET /api/v1/me/downloads\n?outcome=denied` returns to the person refused, whose own row it is,\nwithout the operator's prose (RFC 0040 §6.1, decision 39). `None` on\nrows written before it existed and on every non-refusal."
           },
           "result": {
             "$ref": "#/components/schemas/AccessResult"
@@ -21390,6 +23806,24 @@
           }
         }
       },
+      "AddressCount": {
+        "type": "object",
+        "description": "An address and how many rejected credentials came from it.",
+        "required": [
+          "ip",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ip": {
+            "type": "string"
+          }
+        }
+      },
       "AdminPackageListResponse": {
         "type": "object",
         "description": "Paginated envelope for `GET /api/v1/admin/packages`, matching the shape of\nits sibling list endpoints (`PackageListResponse`/`ExplorePackageListResponse`)\ninstead of returning a bare array with no way to tell if more pages exist.",
@@ -21397,13 +23831,14 @@
           "items",
           "total",
           "page",
-          "per_page"
+          "per_page",
+          "scan_status_unavailable"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PackageSummary"
+              "$ref": "#/components/schemas/AdminPackageRow"
             }
           },
           "page": {
@@ -21416,12 +23851,40 @@
             "format": "int64",
             "minimum": 0
           },
+          "scan_status_unavailable": {
+            "type": "boolean",
+            "description": "The scan-status batch failed or timed out, so no row carries\n`scan_status` (RFC 0044 §10.2)."
+          },
           "total": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
           }
         }
+      },
+      "AdminPackageRow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PackageSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scan_status": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ScanStatusDto",
+                    "description": "Absent on a registry without `[security]` and for a caller without\n`quarantine:read` alike."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One version, and where it stands in scanning (RFC 0044 §4.2)."
       },
       "AdvisoryRelation": {
         "type": "string",
@@ -21476,6 +23939,20 @@
             "items": {
               "$ref": "#/components/schemas/RegistryImports"
             }
+          }
+        }
+      },
+      "ApplyPendingRequest": {
+        "type": "object",
+        "description": "Which staged change `pending/apply` is meant to apply.",
+        "properties": {
+          "pending_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The `id` of the pending change the caller reviewed (from `from-content`\nor `GET pending`). When given and no longer the staged one, `409`."
           }
         }
       },
@@ -21572,12 +24049,83 @@
           }
         }
       },
+      "AuthPresence": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "state"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "`bearer`, `basic` or `header`."
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "configured"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Whether an upstream credential is configured, and of which kind — never\nits value, its length or a hash of it."
+      },
       "BannerLevel": {
         "type": "string",
         "enum": [
           "info",
           "warning",
           "error"
+        ]
+      },
+      "BansBlock": {
+        "type": "object",
+        "description": "Active IP bans. Only with `blocks:read`.",
+        "required": [
+          "active",
+          "automatic"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "automatic": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the ban store did not answer: the counts are then zero and\nmean nothing."
+          }
+        }
+      },
+      "BatchNotFound": {
+        "type": "string",
+        "enum": [
+          "not_found"
         ]
       },
       "BetaChannelMemberDto": {
@@ -22116,6 +24664,32 @@
           }
         }
       },
+      "CacheView": {
+        "type": "object",
+        "description": "`[registries.cache]`, the keys the page shows.",
+        "required": [
+          "metadata_ttl_secs",
+          "serve_stale"
+        ],
+        "properties": {
+          "artifact_ttl_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "metadata_ttl_secs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "serve_stale": {
+            "type": "boolean"
+          }
+        }
+      },
       "CargoOwner": {
         "type": "object",
         "description": "One owner. `id` is a position in this list, not a stable identifier — this\nserver keys ownership by principal, and `cargo` only ever displays the field.",
@@ -22184,6 +24758,59 @@
           }
         }
       },
+      "Cause": {
+        "type": "object",
+        "description": "One of the things the download checks, and what it said.",
+        "required": [
+          "kind",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "One line, fit for the person asking: never another subject's grant, a\nrule's configuration or an administrator's note (T2)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`access`, `block`, `lifecycle`, `policy`, `verdict` or `upstream`."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the caller can do about it, when it is not `pass`."
+          },
+          "reason_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stable code (`MIN_AGE_NOT_MET`, `BLOCK_LIST`, …) when the cause has\none; the docs anchor is derived from it."
+          },
+          "state": {
+            "$ref": "#/components/schemas/CauseState"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a `wait` lifts, if it is a clock."
+          }
+        }
+      },
+      "CauseState": {
+        "type": "string",
+        "enum": [
+          "pass",
+          "warn",
+          "wait",
+          "refuse"
+        ]
+      },
       "ChangedRegistry": {
         "type": "object",
         "required": [
@@ -22244,6 +24871,71 @@
             "type": "integer",
             "description": "Number of artifacts removed from storage.",
             "minimum": 0
+          }
+        }
+      },
+      "CliConfirmForm": {
+        "type": "object",
+        "description": "The \"Authorize batlehub-cli?\" form, posted by the page the callback serves.",
+        "required": [
+          "token",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`authorize`, or anything else to cancel."
+          },
+          "token": {
+            "type": "string",
+            "description": "The page's one-time token; not the code, which does not exist yet."
+          }
+        }
+      },
+      "CliExchangeRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "verifier"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The one-time `oidc_code` the callback sent to the CLI's loopback."
+          },
+          "verifier": {
+            "type": "string",
+            "description": "The verifier whose `BASE64URL(SHA256(..))` the CLI sent as `code_challenge`."
+          }
+        }
+      },
+      "CliExchangeResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "provider"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string",
+            "description": "The provider that signed the user in; sent back with every refresh."
+          },
+          "refresh_token": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -22438,11 +25130,16 @@
         "type": "object",
         "required": [
           "content",
-          "is_readonly"
+          "is_readonly",
+          "content_hash"
         ],
         "properties": {
           "content": {
             "type": "string"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "SHA-256 of `content`, hex: send it back as `from-content`'s `base_hash`\nso a save never overwrites a file that changed since it was loaded."
           },
           "is_readonly": {
             "type": "boolean",
@@ -22456,6 +25153,13 @@
           "content"
         ],
         "properties": {
+          "base_hash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`content_hash` of the file the editor loaded. Given, `from-content`\n(and the apply after it) answers `409` if the file changed since."
+          },
           "content": {
             "type": "string"
           }
@@ -22467,12 +25171,22 @@
         "required": [
           "code",
           "message",
-          "path"
+          "path",
+          "dismissible",
+          "accepted"
         ],
         "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "Named in `[console].accepted` as `warning:<code>`: the operator has read\nit and keeps the state. Still listed; no longer counted as attention."
+          },
           "code": {
             "type": "string",
             "description": "Stable slug identifying the *kind* of problem, e.g.\n`\"subdomain.invalid-dns-label\"`. Safe to match on; the `message` is not."
+          },
+          "dismissible": {
+            "type": "boolean",
+            "description": "Whether the console offers to hide it for the session. `false` for a\nwarning that must stay in view while it applies (RFC 0045\n`mise.overlay.forced-shadow`)."
           },
           "message": {
             "type": "string",
@@ -22527,6 +25241,202 @@
           "repo": {
             "type": "string",
             "description": "The source repository, `owner/name`."
+          }
+        }
+      },
+      "CoverageBlock": {
+        "type": "object",
+        "description": "The *Coverage* line.",
+        "required": [
+          "state",
+          "registries",
+          "upstream",
+          "protected",
+          "unprotected",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Unprotected on purpose: `coverage:<registry>` in `[console].accepted`.\nNot attention; still named, so the choice stays visible."
+          },
+          "protected": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "registries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/LineState"
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unprotected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`proxy`/`hybrid` registries with no `[security]` and no `cve_gate`,\nless those `[console].accepted` names."
+          },
+          "upstream": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Visible registries that serve upstream (`mode` other than `local`).",
+            "minimum": 0
+          }
+        }
+      },
+      "CoverageList": {
+        "type": "object",
+        "description": "`GET /api/v1/admin/security/coverage`.",
+        "required": [
+          "computed_at",
+          "registries"
+        ],
+        "properties": {
+          "computed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "registries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverageRow"
+            }
+          }
+        }
+      },
+      "CoverageRow": {
+        "type": "object",
+        "description": "One registry's protection (RFC 0050 §4.2 *Coverage*).",
+        "required": [
+          "registry",
+          "kind",
+          "mode",
+          "protected",
+          "cve_gate",
+          "license_gate",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "Left unprotected on purpose (`[console].accepted`)."
+          },
+          "cve_gate": {
+            "type": "boolean"
+          },
+          "deny_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The profile's `max_severity`: refused at and above."
+          },
+          "failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Failed scan jobs; `null` when the scan queue did not answer.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "The registry type (`npm`, `pypi`, …)."
+          },
+          "license_gate": {
+            "type": "boolean"
+          },
+          "min_age_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "mode": {
+            "type": "string",
+            "description": "`proxy`, `local` or `hybrid`."
+          },
+          "protected": {
+            "type": "boolean",
+            "description": "Has a `[security]` profile."
+          },
+          "registry": {
+            "type": "string"
+          },
+          "rescan_interval_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "scanned": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Allowed + warned + denied verdicts. `null` when the verdict store did\nnot answer: unknown, never a zero (§4.2).",
+            "minimum": 0
+          },
+          "scanners": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ScannerRef"
+            },
+            "description": "Only with `config:read`."
+          },
+          "security_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The profile's `mode`: `block` or `warn`."
+          },
+          "serve_unscanned_after_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`mature_age_secs`: unscanned versions served after this; `0` never.",
+            "minimum": 0
+          },
+          "unrated_as": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What an unrated finding counts as."
+          },
+          "waiting": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Quarantined verdicts; `null` as `scanned`.",
+            "minimum": 0
           }
         }
       },
@@ -22677,6 +25587,99 @@
           }
         }
       },
+      "DecisionItem": {
+        "type": "object",
+        "description": "One item of *Needs a decision*.",
+        "required": [
+          "kind",
+          "registry",
+          "name",
+          "version",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`hold_on_hard_block`, `pulled_after_flag`, `exemption_expiring` or\n`failed_scan`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "pulls_after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "reason_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registry": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "DecisionList": {
+        "type": "object",
+        "description": "*Needs a decision*: at most ten, most urgent first, and how many there are.",
+        "required": [
+          "total",
+          "by_kind",
+          "items"
+        ],
+        "properties": {
+          "by_kind": {
+            "type": "object",
+            "description": "`total` per kind (`hold_on_hard_block`, `pulled_after_flag`,\n`exemption_expiring`, `failed_scan`): what each \"→ all N\" link says.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionItem"
+            },
+            "description": "At most [`DECISIONS_SHOWN`] packages, every reason of each one kept\ntogether: a version is never cut between two of its reasons."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sources (`holds`, `scanners`, `exemptions`, `flags`) that could\nnot be read: the list is known to be incomplete."
+          }
+        }
+      },
       "DeleteCacheRequest": {
         "type": "object",
         "description": "Request body for targeted proxy-cache artifact deletion.",
@@ -22798,6 +25801,41 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "DevfileDeleted": {
+        "type": "object",
+        "description": "`DELETE api/stacks/{stack}/{version}`.",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DevfilePublished": {
+        "type": "object",
+        "description": "`POST api/stacks` — what was stored.",
+        "required": [
+          "stack",
+          "version",
+          "digest"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "The manifest digest a `HEAD` on the tag answers with, forever."
+          },
+          "stack": {
+            "type": "string",
+            "description": "`metadata.name` of the devfile."
+          },
+          "version": {
+            "type": "string",
+            "description": "`metadata.version` of the devfile."
           }
         }
       },
@@ -22939,6 +25977,31 @@
           }
         }
       },
+      "ExemptionItem": {
+        "type": "object",
+        "description": "An exemption ending within seven days.",
+        "required": [
+          "registry",
+          "name",
+          "version",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "registry": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "ExemptionListEntry": {
         "type": "object",
         "description": "One live exemption, with everything the panel filters on.",
@@ -22981,6 +26044,41 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "ExemptionsBlock": {
+        "type": "object",
+        "description": "Gate exemptions. Only with `quarantine:read`, each through its seal.",
+        "required": [
+          "expiring_7d",
+          "self_approved",
+          "items"
+        ],
+        "properties": {
+          "expiring_7d": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExemptionItem"
+            }
+          },
+          "self_approved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live exemptions approved by the publisher of the version.",
+            "minimum": 0
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the policy store did not answer (the other lines still do)."
           }
         }
       },
@@ -23119,6 +26217,17 @@
           "registry": {
             "type": "string"
           },
+          "scan_status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanStatusDto",
+                "description": "The scan status of `newest_version`, as last recorded (RFC 0044 §4.2).\nAbsent on a registry without `[security]` and for a caller without\n`quarantine:read` alike, so the two cannot be told apart."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "snippet": {
             "type": [
               "string",
@@ -23167,6 +26276,7 @@
           "versions",
           "versions_page",
           "upstream_unavailable",
+          "scan_status_unavailable",
           "upstream",
           "fetch"
         ],
@@ -23201,6 +26311,10 @@
           },
           "registry": {
             "type": "string"
+          },
+          "scan_status_unavailable": {
+            "type": "boolean",
+            "description": "The scan-status batch failed or timed out, so no version carries\n`scan_status` (RFC 0044 §10.2)."
           },
           "selected": {
             "oneOf": [
@@ -23248,6 +26362,7 @@
           "page",
           "per_page",
           "upstream_unavailable",
+          "scan_status_unavailable",
           "readme_search_enabled",
           "searched_in",
           "truncated"
@@ -23272,6 +26387,10 @@
           "readme_search_enabled": {
             "type": "boolean",
             "description": "Whether `[search] readmes` is on for this instance.\n\nSo a client can tell \"no package here says that\" from \"this instance does\nnot search prose\". `in=readme` with the feature off is accepted and\nanswers as `in=name` does — a parameter that silently means something\nelse is the failure this RFC family keeps finding — and this field is how\nthe console says which happened (RFC 0007-bis §4.3)."
+          },
+          "scan_status_unavailable": {
+            "type": "boolean",
+            "description": "The scan-status batch failed or timed out, so no row carries\n`scan_status`; the list is otherwise current (RFC 0044 §10.2)."
           },
           "searched_in": {
             "type": "string",
@@ -23346,6 +26465,10 @@
             "description": "`null` on an upstream-only row — **not** `0`.\n\n`0` would be a definite answer with nothing behind it: nobody has\ndownloaded it *through here*, which is not the same as nobody having\ndownloaded it, and the row exists precisely because this instance has\nnever held the version (RFC 0007 §4.2).",
             "minimum": 0
           },
+          "download_count_capped": {
+            "type": "boolean",
+            "description": "More downloads than `download_count` says: it stopped counting there."
+          },
           "firewall": {
             "$ref": "#/components/schemas/FirewallDto"
           },
@@ -23378,6 +26501,17 @@
           "sbom": {
             "$ref": "#/components/schemas/SbomDto",
             "description": "Which SBOM formats this version has here — the answer the console needs\n*before* it draws a download control. See [`SbomDto`]."
+          },
+          "scan_status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanStatusDto",
+                "description": "This version's scan status, as last recorded (RFC 0044 §4.2). Absent on\na registry without `[security]` and for a caller without\n`quarantine:read` alike."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "socket_badge_url": {
             "type": [
@@ -23693,6 +26827,17 @@
             "format": "int32",
             "minimum": 0
           },
+          "judged_as": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "The level an unrated finding was judged at, under the registry's\n`unknown_severity` (RFC 0041 §4.5). Recomputed by every evaluation,\nnever stored: `severity` keeps what the scanner said."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/FindingKind"
           },
@@ -23735,9 +26880,101 @@
           "pending",
           "soc_verdict",
           "scanner_error",
+          "advisory_db_error",
           "block_list",
           "ref"
         ]
+      },
+      "FindingListRow": {
+        "type": "object",
+        "description": "One finding on the Findings page.",
+        "required": [
+          "registry",
+          "name",
+          "version",
+          "scanner",
+          "kind",
+          "code",
+          "severity",
+          "summary",
+          "verdict",
+          "can_exempt"
+        ],
+        "properties": {
+          "can_exempt": {
+            "type": "boolean",
+            "description": "Whether the page draws [Exempt…]: the verdict holds the version and\nthe caller holds `gates:exempt` at the config tiers. Cosmetic: the\nexemption endpoint checks again."
+          },
+          "code": {
+            "$ref": "#/components/schemas/ReasonCode"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FindingKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registry": {
+            "type": "string"
+          },
+          "scanner": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/VerdictState",
+            "description": "The state of the verdict this finding fed."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "FindingsPage": {
+        "type": "object",
+        "description": "A page of `/admin/findings`.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingListRow"
+            },
+            "description": "At most `per_page`, fewer when a namespace seal withheld rows."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching rows inside the caller's registries across every page,\ncounted before the namespace check: an upper bound.",
+            "minimum": 0
+          }
+        }
       },
       "FirewallDto": {
         "oneOf": [
@@ -24061,6 +27298,44 @@
           },
           "source": {
             "type": "string"
+          }
+        }
+      },
+      "FlagsBlock": {
+        "type": "object",
+        "description": "The *Flags* line.",
+        "required": [
+          "state",
+          "live",
+          "blocking",
+          "pulled_after_flag"
+        ],
+        "properties": {
+          "blocking": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live flags that can block downloads: `hard_block` always, `gate`\nabove the registry's threshold.",
+            "minimum": 0
+          },
+          "live": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "pulled_after_flag": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Flagged versions downloaded after the flag (last 30 days).",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/LineState"
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -24425,6 +27700,141 @@
           }
         }
       },
+      "Headline": {
+        "type": "string",
+        "enum": [
+          "pullable",
+          "waiting",
+          "refused"
+        ]
+      },
+      "HeldVersion": {
+        "type": "object",
+        "description": "A recently held version, as the summary names it: the coordinate, the\nstate and its reason codes — never the findings, which stay behind\n`findings:read` in the per-registry listing (RFC 0042 §4.3).",
+        "required": [
+          "name",
+          "version",
+          "state",
+          "reason_codes",
+          "evaluated_at"
+        ],
+        "properties": {
+          "available_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/VerdictState"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "HelmDeleted": {
+        "type": "object",
+        "description": "`DELETE api/charts/{name}/{version}`.",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HelmSaved": {
+        "type": "object",
+        "description": "`POST api/charts` — what ChartMuseum answers and `helm cm-push` reads the status of.",
+        "required": [
+          "saved"
+        ],
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HoldsBlock": {
+        "type": "object",
+        "description": "The *Holds* line.",
+        "required": [
+          "state",
+          "held",
+          "denied",
+          "quarantined",
+          "malware",
+          "waiting",
+          "pending_over_hour",
+          "soc_verdict"
+        ],
+        "properties": {
+          "denied": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "held": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Denied + quarantined.",
+            "minimum": 0
+          },
+          "malware": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Held for `KNOWN_MALICIOUS`, `MALWARE_SIGNAL` or `SOC_VERDICT`.",
+            "minimum": 0
+          },
+          "pending_over_hour": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "quarantined": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "soc_verdict": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Held for `SOC_VERDICT`, exact at any volume: the figure a SOC reads\nin a mass compromise, before paging the full list (`/admin/verdicts`).",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/LineState"
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Quarantined only for `MIN_AGE_NOT_MET` or `SCAN_PENDING`.",
+            "minimum": 0
+          }
+        }
+      },
       "Immutable": {
         "type": "string",
         "description": "Whether published bytes may be replaced — RFC 0015 §4.5.\n\n# Why this is not a verb\n\n**Immutability is a property of the resource, the verb is a property of the\nsubject, and a replace needs both.** That split is what lets a namespace be\nappend-only for *everyone, including admins*, which no role-based model can\nsay. Adding a `releases:overwrite`-style exception here would make it a rule\nan admin can step over, and a rule an admin can step over is not an\ninvariant.",
@@ -24620,6 +28030,66 @@
           }
         }
       },
+      "InstanceSecurity": {
+        "type": "object",
+        "description": "`GET /api/v1/admin/instance-security`.",
+        "required": [
+          "window_hours",
+          "computed_at",
+          "sign_ins",
+          "token_sources",
+          "static_tokens"
+        ],
+        "properties": {
+          "bans": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BansBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exemptions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExemptionsBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sign_ins": {
+            "$ref": "#/components/schemas/SignInBlock"
+          },
+          "static_tokens": {
+            "$ref": "#/components/schemas/StaticTokensBlock"
+          },
+          "token_sources": {
+            "$ref": "#/components/schemas/TokenSourcesBlock"
+          },
+          "warnings": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SecurityWarning"
+            }
+          },
+          "window_hours": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "InvalidateRequest": {
         "type": "object",
         "required": [
@@ -24645,12 +28115,54 @@
           }
         }
       },
+      "LineState": {
+        "type": "string",
+        "description": "One line of the status strip. `Unknown` is a source that failed or timed\nout: never drawn as `Ok`.",
+        "enum": [
+          "ok",
+          "attention",
+          "unknown"
+        ]
+      },
+      "LiveView": {
+        "type": "object",
+        "description": "Upstream health, from this replica's counters since it started.",
+        "required": [
+          "upstream_degraded",
+          "upstream_error_rate",
+          "upstream_latency_ms",
+          "since"
+        ],
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this replica's counters started."
+          },
+          "upstream_degraded": {
+            "type": "boolean",
+            "description": "Error rate or latency over threshold."
+          },
+          "upstream_error_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Rolling, in [0, 1]."
+          },
+          "upstream_latency_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "MeResponse": {
         "type": "object",
         "required": [
           "role",
           "has_registry_access",
-          "groups"
+          "groups",
+          "verbs",
+          "registries"
         ],
         "properties": {
           "auth_provider": {
@@ -24670,6 +28182,19 @@
             "type": "boolean",
             "description": "Whether the current user has access to at least one configured registry."
           },
+          "registries": {
+            "type": "object",
+            "description": "Per registry with a grant hierarchy, the verbs held there (instance\nand registry tiers). A registry absent here is \"not shown to hold\nanything\", never \"holds everything\". Package- and version-tier grants\nare not reflected: the server still decides per package.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -24678,6 +28203,13 @@
               "string",
               "null"
             ]
+          },
+          "verbs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The verbs this caller holds at the instance tier — what a control\nendpoint naming no registry checks (RFC 0042 §4.3). Spelled as in\n`[grants]`."
           }
         }
       },
@@ -24691,6 +28223,74 @@
           "message": {
             "type": "string",
             "description": "Human-readable confirmation of what happened."
+          }
+        }
+      },
+      "MiseAutoWire": {
+        "type": "object",
+        "description": "The client side of the wire, filtered to what the caller may see.",
+        "required": [
+          "pattern",
+          "replacement",
+          "hosts",
+          "hidden_hosts",
+          "air_gap_pattern",
+          "registry_floating",
+          "overlay_tools"
+        ],
+        "properties": {
+          "air_gap_pattern": {
+            "type": "string",
+            "description": "The air-gap catch-all key (every host to the wire)."
+          },
+          "hidden_hosts": {
+            "type": "integer",
+            "description": "Wired hosts left out because the caller cannot read their registries.",
+            "minimum": 0
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The wired hosts in `pattern`, in table order."
+          },
+          "overlay_tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MiseOverlayToolInfo"
+            },
+            "description": "Overlay tools the caller may see (§15 Q16)."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "`url_replacements` key, `regex:` prefixed."
+          },
+          "registry_floating": {
+            "type": "boolean",
+            "description": "`true` when the overlay is on: print `registry_floating = true`."
+          },
+          "replacement": {
+            "type": "string",
+            "description": "`url_replacements` value."
+          }
+        }
+      },
+      "MiseOverlayToolInfo": {
+        "type": "object",
+        "required": [
+          "name",
+          "aliases"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -24869,6 +28469,13 @@
           "name": {
             "type": "string"
           },
+          "reason_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "On a refused row (`outcome=denied`): the refusal's stable code\n(`MIN_AGE_NOT_MET`, …), `null` for a row written before codes were\nrecorded. Absent on a served row."
+          },
           "registry": {
             "type": "string"
           },
@@ -24947,6 +28554,63 @@
             "type": "integer",
             "format": "int32",
             "description": "The percentage of a limit at which a `state` becomes `warning`.",
+            "minimum": 0
+          }
+        }
+      },
+      "MyRateLimitDto": {
+        "type": "object",
+        "description": "One rate-limit counter that applies to the caller, as it stands in the\ncurrent window.",
+        "required": [
+          "registry",
+          "scope",
+          "used",
+          "limit",
+          "window_secs",
+          "resets_at",
+          "enforcement",
+          "state"
+        ],
+        "properties": {
+          "enforcement": {
+            "$ref": "#/components/schemas/RateLimitEnforcementDto"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group's name when `scope` is `group`."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The window's ceiling.",
+            "minimum": 0
+          },
+          "registry": {
+            "type": "string"
+          },
+          "resets_at": {
+            "type": "string",
+            "description": "When the current window closes and the counter starts again from zero (RFC 3339)."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RateLimitScopeDto"
+          },
+          "state": {
+            "$ref": "#/components/schemas/QuotaStateDto",
+            "description": "`at_limit` once `used` reaches `limit`, `warning` from 80 % of it."
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requests counted in the current window.",
+            "minimum": 0
+          },
+          "window_secs": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0
           }
         }
@@ -25031,6 +28695,44 @@
           "node": {
             "type": "string",
             "description": "The node that dropped it, e.g. `namespace:@acme/billing`."
+          }
+        }
+      },
+      "NextRescan": {
+        "type": "object",
+        "description": "When a version is next looked at again (RFC 0044 §4.2 *Next rescan*).",
+        "properties": {
+          "sbom_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The registry-wide SBOM re-check: its last run plus\n`[vulnerability_scan] interval_secs`. Absent when the re-check is off\nor has never covered this registry."
+          },
+          "sbom_interval_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "verdict_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`last_scanned_at + rescan.interval_secs`; a version never scanned is\ndue from its verdict's `evaluated_at`. Absent without an interval. In\nthe past means due: the scheduler ticks every minute."
+          },
+          "verdict_interval_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -25595,7 +29297,12 @@
           "access_count": {
             "type": "integer",
             "format": "int64",
+            "description": "Downloads, counted up to 10 000 (`ACCESS_COUNT_CAP`).",
             "minimum": 0
+          },
+          "access_count_capped": {
+            "type": "boolean",
+            "description": "More downloads than `access_count` says: it stopped counting there."
           },
           "id": {
             "type": "string",
@@ -25630,13 +29337,18 @@
           "name",
           "version",
           "status",
-          "access_count"
+          "access_count",
+          "access_count_capped"
         ],
         "properties": {
           "access_count": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "access_count_capped": {
+            "type": "boolean",
+            "description": "More downloads than `access_count` says: it stopped counting there."
           },
           "artifact": {
             "type": [
@@ -25667,6 +29379,7 @@
           "storage_key",
           "cached",
           "access_count",
+          "access_count_capped",
           "vulnerabilities"
         ],
         "properties": {
@@ -25674,6 +29387,10 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "access_count_capped": {
+            "type": "boolean",
+            "description": "More downloads than `access_count` says: it stopped counting there."
           },
           "artifact": {
             "type": [
@@ -25937,6 +29654,37 @@
           }
         }
       },
+      "Pullability": {
+        "type": "object",
+        "required": [
+          "headline",
+          "causes",
+          "version"
+        ],
+        "properties": {
+          "causes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cause"
+            }
+          },
+          "headline": {
+            "$ref": "#/components/schemas/Headline"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For `waiting`: the latest clock among the causes, when every one that\nwaits has a clock. Absent when one waits on a scanner."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version judged: the one asked for, or — with none asked — the\nnewest the caller would receive."
+          }
+        }
+      },
       "Puller": {
         "type": "object",
         "description": "One identity's pulls of one version inside the window.",
@@ -26163,6 +29911,38 @@
           }
         }
       },
+      "QueueSummary": {
+        "type": "object",
+        "description": "The remaining scan queue, over the caller's registries.",
+        "required": [
+          "queued",
+          "deferred",
+          "deferred_over_day",
+          "failed"
+        ],
+        "properties": {
+          "deferred": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "deferred_over_day": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "QuotaDto": {
         "type": "object",
         "properties": {
@@ -26230,6 +30010,22 @@
             "type": "string"
           }
         }
+      },
+      "RateLimitEnforcementDto": {
+        "type": "string",
+        "description": "What happens past the ceiling.",
+        "enum": [
+          "block",
+          "warn"
+        ]
+      },
+      "RateLimitScopeDto": {
+        "type": "string",
+        "description": "Whose counter a row is.",
+        "enum": [
+          "user",
+          "group"
+        ]
       },
       "ReadmeResponse": {
         "type": "object",
@@ -26355,7 +30151,9 @@
           "TAG_MOVED",
           "ASSET_REPLACED",
           "PINNED_REF_REQUIRED",
-          "RAW_SCRIPT"
+          "RAW_SCRIPT",
+          "KNOWN_MALICIOUS",
+          "UNRECOGNISED"
         ]
       },
       "RecentErrorDto": {
@@ -26591,6 +30389,76 @@
           }
         }
       },
+      "RegistryConfigView": {
+        "type": "object",
+        "description": "The registry's configuration, allow-listed. URL fields are redacted, and\nserved only with `upstreams:read`.",
+        "required": [
+          "upstream_count",
+          "upstream_auth",
+          "cache",
+          "rules",
+          "grant_subjects",
+          "namespaces"
+        ],
+        "properties": {
+          "cache": {
+            "$ref": "#/components/schemas/CacheView"
+          },
+          "grant_subjects": {
+            "type": "integer",
+            "description": "Subjects named in `[registries.grants]`.",
+            "minimum": 0
+          },
+          "namespaces": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "other_urls": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`index_url`, `broker_url` and `search_url` where set, redacted; absent\nwithout `upstreams:read`."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The rule kinds, in chain order."
+          },
+          "security": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SecurityView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "upstream_auth": {
+            "$ref": "#/components/schemas/AuthPresence"
+          },
+          "upstream_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "upstreams": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Redacted; absent without `upstreams:read`."
+          }
+        }
+      },
       "RegistryHealthDto": {
         "type": "object",
         "required": [
@@ -26711,9 +30579,19 @@
           "name",
           "type",
           "mode",
-          "signed_downloads"
+          "signed_downloads",
+          "installable",
+          "attestations"
         ],
         "properties": {
+          "attestations": {
+            "type": "boolean",
+            "description": "Whether this registry serves GitHub's attestation lookups to the\ncredential-less client mise is on that call (RFC 0052 §4.4): a\n`github` registry with `[registries.upstream_auth]` that grants\nanonymous `releases:read`. `batlehub-cli setup apply` writes the mise\nrule for it only when this is `true`."
+          },
+          "installable": {
+            "type": "boolean",
+            "description": "Whether the caller holds, at registry level, every permission a package\nmanager needs to resolve and download from this registry (version\nlisting, metadata, and the artifact — `source:read` where the artifact\nis a source archive), decided by the grants that enforce reads.\n`batlehub-cli setup apply` writes a client config only where this is\n`true` (RFC 0038 §4.4).\n\nA registry-level ceiling: a sealing namespace or a private package can\nstill refuse one package, and a package-level grant can open one package\non a registry answered `false`. Computed by\n`batlehub_core::services::authz::installable_registries` from\n`RegistryKind::install_actions`."
+          },
           "mode": {
             "type": "string"
           },
@@ -26727,6 +30605,13 @@
             ],
             "description": "The registry's own hostname-rooted URL (`https://npm.acme.io`) when one is\nconfigured, otherwise `null` — clients then fall back to\n`{origin}/proxy/{name}`.\n\nShown to anonymous callers too. The endpoint already filters by\n`accessible_registries_for`, so a caller only ever sees registries they\ncan already reach; withholding the host from them would break the Setup\nGuide while hiding a name that is in public DNS anyway."
           },
+          "redirect_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The hosts those vendors may redirect a download to (RFC 0048 §15 Q2)."
+          },
           "signed_downloads": {
             "type": "boolean",
             "description": "Whether this registry mints signed download URLs (RFC 0012), and can\ntherefore be closed to anonymous callers even though the client fetches\nartifacts without credentials.\n\nHere so the Setup Guide can stop telling a Terraform user to open their\nregistry when it does not need opening. Not a secret: it changes the\nadvice on a page the caller can already read, and a caller who can list\na registry can discover the same fact by fetching from it."
@@ -26739,7 +30624,21 @@
               "string",
               "null"
             ],
-            "description": "The upstream this registry proxies (`https://registry.npmjs.org`), or\n`null` for a local-only registry that has none.\n\nThe design proof's catalog caption names it — *\"hybrid ·\nregistry.npmjs.org · 1,284 packages · 6.1 GB cached\"* — because \"which\nupstream is behind this\" is the first thing an operator asks of a\nregistry they did not configure themselves.\n\nVisible to anonymous callers on the same terms as `public_url` above,\nand for the same reason: this endpoint already filters by\n`accessible_registries_for`, so a caller only ever sees registries they\ncan already pull through — and pulling through one reveals the upstream\nanyway, in the artifacts it returns."
+            "description": "The upstream this registry proxies (`https://registry.npmjs.org`), or\n`null` for a local-only registry that has none.\n\nThe design proof's catalog caption names it — *\"hybrid ·\nregistry.npmjs.org · 1,284 packages · 6.1 GB cached\"* — because \"which\nupstream is behind this\" is the first thing an operator asks of a\nregistry they did not configure themselves.\n\nShown only to a caller holding `upstreams:read` on the registry, which\ntranslation gives the administrator and anyone else gets by a grant: an\nupstream can name an internal host, and being able to install from a\nmirror is not being told what it fronts. Credentials, a query and a\nfragment are stripped whoever holds it."
+          },
+          "upstreams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every upstream a path-addressed registry (`generic`, `deb`, …) mirrors,\npath for path; omitted for the other kinds. `batlehub-cli setup apply`\nturns each into a mise rule `^{upstream}/(.+)` → `{proxy}/$1`\n(RFC 0038 §6.4). Shown on the same terms as `upstream`."
+          },
+          "vendor_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A `mise-java` registry's download allowlist, `host/prefix/` entries:\n`batlehub-cli setup apply` writes one mise rule per entry, before the\n`github` rules (RFC 0048 §4.4). Omitted for every other kind; shown on\nthe same terms as `upstream`."
           }
         }
       },
@@ -26887,6 +30786,83 @@
           }
         }
       },
+      "RegistryVerdictSummary": {
+        "type": "object",
+        "description": "One registry with a `[security]` profile, summarised.",
+        "required": [
+          "registry",
+          "counts",
+          "recent"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/VerdictCounts"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldVersion"
+            },
+            "description": "Denied and quarantined versions, newest evaluation first, at most 10."
+          },
+          "registry": {
+            "type": "string"
+          }
+        }
+      },
+      "RegistryView": {
+        "type": "object",
+        "description": "`GET /api/v1/admin/registries/{name}`.",
+        "required": [
+          "name",
+          "registry_type",
+          "mode",
+          "live",
+          "scan",
+          "suggestions"
+        ],
+        "properties": {
+          "config": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RegistryConfigView",
+                "description": "Only with `config:read`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "live": {
+            "$ref": "#/components/schemas/LiveView"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "monitoring_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`[stats] registry_dashboard_url` for this registry, encoded."
+          },
+          "name": {
+            "type": "string"
+          },
+          "registry_type": {
+            "type": "string"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/ScanView"
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            }
+          }
+        }
+      },
       "ReloadDiff": {
         "type": "object",
         "required": [
@@ -26947,7 +30923,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Every restart-only key the running process does not have, against the\nconfig it **started** on: a key an earlier reload applied stays listed\nuntil the restart that makes it true. `[\"*\"]` when the documents could\nnot be compared, with the reason in `restart_reason`."
+            "description": "Every restart-only key the running process does not have, against the\nconfig it **started** on: a key an earlier reload applied stays listed\nuntil the restart that makes it true. `[\"*\"]` when the documents could\nnot be compared, with the reason in `restart_reason` — any\n`[[...]]` entry whose `name` or `type` is a placeholder does that."
           }
         }
       },
@@ -26965,6 +30941,14 @@
           "pending_created": {
             "type": "boolean",
             "description": "Whether this call left a pending reload staged for approval.\n\nOnly `from-content` can set it: `reload` and `apply` consume the pending\nrather than leave one, and `validate` is a dry run. It exists because\n`from-content` returns `200` with an empty diff in two very different\nsituations — a pending was staged, or the submitted content was identical\nto the last load attempt so there was nothing to stage. Without this flag\nthe caller only discovers the difference when the subsequent apply fails\nwith `404 No pending reload`."
+          },
+          "pending_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The staged change's id, when `from-content` staged one: send it back to\n`pending/apply` so it applies this change and not one staged since."
           },
           "warnings": {
             "type": "array",
@@ -27179,6 +31163,608 @@
           }
         }
       },
+      "SbomRecheckView": {
+        "type": "object",
+        "description": "The registry-wide SBOM re-check.",
+        "required": [
+          "last_scan_at",
+          "artifacts_scanned",
+          "findings"
+        ],
+        "properties": {
+          "artifacts_scanned": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "findings": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "last_scan_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "next_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ScanDetail": {
+        "type": "object",
+        "description": "The `findings:read` tier of a scan status: when, how many attempts, and\nthe error. Never the worker id, which is `system:read`'s (§9).",
+        "properties": {
+          "attempts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The open job's attempts, else the latest closed one's.",
+            "minimum": 0
+          },
+          "deferred_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Raw as stored; the web layer redacts and truncates it before it leaves.\nNever the `deferred since ` anchor, which `deferred_since` carries."
+          },
+          "last_scanned_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "queued_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The open job's `created_at`."
+          }
+        }
+      },
+      "ScanJobRow": {
+        "type": "object",
+        "description": "One job on the Scans page.",
+        "required": [
+          "registry",
+          "name",
+          "version",
+          "state",
+          "trigger",
+          "attempts",
+          "since",
+          "error_withheld",
+          "can_rescan"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "can_rescan": {
+            "type": "boolean",
+            "description": "Whether the caller holds `gates:exempt` here at the config tiers, so\nthe page draws [Rescan]. Cosmetic: the rescan endpoint checks again."
+          },
+          "deferred_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "error_withheld": {
+            "type": "boolean",
+            "description": "Whether `last_error` was withheld for lack of `findings:read`."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The worker's last error, redacted and cut to 200 characters; only\nwith `findings:read` on the registry."
+          },
+          "leased_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The worker holding the lease, while one does."
+          },
+          "name": {
+            "type": "string"
+          },
+          "registry": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "An open job's `created_at`; a failed one's `completed_at`."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ScanState",
+            "description": "`queued`, `scanning` or `failed`."
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ScanQueuePage": {
+        "type": "object",
+        "description": "A page of `/admin/scans`.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScanJobRow"
+            },
+            "description": "At most `per_page`, fewer when a namespace seal withheld rows."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching rows inside the caller's registries across every page,\ncounted before the namespace check: an upper bound.",
+            "minimum": 0
+          }
+        }
+      },
+      "ScanState": {
+        "type": "string",
+        "description": "Where one version stands in scanning (RFC 0044 §4.2), derived by\n`services::security::scan_status::derive` and nowhere else.",
+        "enum": [
+          "not_scanned",
+          "queued",
+          "scanning",
+          "failed",
+          "scanned"
+        ]
+      },
+      "ScanStatusDto": {
+        "type": "object",
+        "description": "Where a version stands in scanning, as one caller may see it (RFC 0044\n§4.2): `state` and `verdict` with `quarantine:read`, `detail` with\n`findings:read` too, nothing at all without.\n\nThe fields are private and the only constructor is private to this module,\nso a status reaches a response through [`scan_status_for`] or not at all.\nThere is no `Deserialize`: it cannot arrive from outside either.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "detail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanDetail",
+                "description": "Present only with `findings:read`. `last_error` redacted and cut to\n200 characters."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ScanState"
+          },
+          "verdict": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VerdictState",
+                "description": "Present only when `state` is `scanned`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ScanView": {
+        "type": "object",
+        "description": "Scanning on this registry. Counts are absent without `quarantine:read`\nhere: a count of held versions is a hold disclosure (T16's reasoning).",
+        "required": [
+          "enabled",
+          "sbom_recheck_enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "queued": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "sbom_recheck": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SbomRecheckView",
+                "description": "Absent when `[vulnerability_scan]` is off or never covered this registry."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sbom_recheck_enabled": {
+            "type": "boolean",
+            "description": "Whether `[vulnerability_scan]` is enabled at all."
+          },
+          "scanning": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ScannerHealth": {
+        "type": "object",
+        "description": "`GET /api/v1/admin/security/scanners`.",
+        "required": [
+          "computed_at",
+          "workers",
+          "queue",
+          "scanners"
+        ],
+        "properties": {
+          "computed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueSummary"
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScannerRow"
+            }
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkerRow"
+            }
+          }
+        }
+      },
+      "ScannerRef": {
+        "type": "object",
+        "description": "A scanner of a registry's profile.",
+        "required": [
+          "name",
+          "required"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ScannerRow": {
+        "type": "object",
+        "description": "One configured scanner.",
+        "required": [
+          "name",
+          "state"
+        ],
+        "properties": {
+          "last_error_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_error_class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only with `findings:read`."
+          },
+          "last_ok_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ScannerState"
+          },
+          "unavailable_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ScannerState": {
+        "type": "string",
+        "description": "A scanner's own state on the *Scanners & worker* page.",
+        "enum": [
+          "ok",
+          "attention",
+          "never_ran"
+        ]
+      },
+      "ScannersBlock": {
+        "type": "object",
+        "description": "The *Scanners & worker* line.",
+        "required": [
+          "state",
+          "live_workers",
+          "uncovered",
+          "queued",
+          "deferred",
+          "deferred_over_day",
+          "failed",
+          "scanners_attention",
+          "never_ran",
+          "breaker_open"
+        ],
+        "properties": {
+          "breaker_open": {
+            "type": "boolean"
+          },
+          "deferred": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "deferred_over_day": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "live_workers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "never_ran": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "scanners_attention": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/LineState"
+          },
+          "uncovered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Protected registries no live worker covers."
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SecurityOverview": {
+        "type": "object",
+        "description": "`GET /api/v1/admin/security/overview`. A block is absent when its verb is\nnot held; present with `state = \"unknown\"` when its source failed.",
+        "required": [
+          "computed_at",
+          "decisions"
+        ],
+        "properties": {
+          "computed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CoverageBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decisions": {
+            "$ref": "#/components/schemas/DecisionList"
+          },
+          "flags": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FlagsBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holds": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HoldsBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scanners": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScannersBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SecurityTrends": {
+        "type": "object",
+        "description": "`GET /api/v1/admin/security/trends`.",
+        "required": [
+          "window_days",
+          "history_enabled",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendDay"
+            },
+            "description": "Every day of the window, oldest first."
+          },
+          "history_enabled": {
+            "type": "boolean",
+            "description": "`[stats] history_enabled`: `false` records nothing."
+          },
+          "history_starts": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The oldest day with a figure (an all-`null` row is not one), if any."
+          },
+          "window_days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SecurityView": {
+        "type": "object",
+        "description": "`[registries.security]`, the keys the page shows.",
+        "required": [
+          "mode",
+          "scanners",
+          "max_severity"
+        ],
+        "properties": {
+          "max_severity": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "description": "`block` or `warn`."
+          },
+          "rescan_interval_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Absent: versions are never rescanned on a clock.",
+            "minimum": 0
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SecurityWarning": {
+        "type": "object",
+        "description": "A security config warning. Only with `config:read`.",
+        "required": [
+          "code",
+          "path",
+          "message",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "Named in `[console].accepted`: listed, not attention."
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "SetBannerRequest": {
         "type": "object",
         "required": [
@@ -27374,6 +31960,65 @@
           }
         }
       },
+      "SignInBlock": {
+        "type": "object",
+        "description": "Rejected credentials in the window.",
+        "required": [
+          "state",
+          "rejected",
+          "by_kind"
+        ],
+        "properties": {
+          "addresses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AddressCount"
+            },
+            "description": "Only with `audit:read`."
+          },
+          "by_kind": {
+            "type": "object",
+            "description": "`sign_in_failed` (single sign-on) and `credential_rejected` (token).",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "distinct_addresses": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "The window held more events than one read takes: every count above is\na floor (\"at least\"), never the exact figure."
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/LineState"
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "SigningKeyDto": {
         "type": "object",
         "description": "One key, in Terraform's own field names.",
@@ -27444,6 +32089,37 @@
           "rules": {
             "type": "boolean",
             "description": "Always true — the registry's rule chain is evaluated in full."
+          }
+        }
+      },
+      "StaticTokensBlock": {
+        "type": "object",
+        "description": "`[[auth.tokens]]` values stored in clear: config paths, never the value.",
+        "required": [
+          "plain",
+          "paths"
+        ],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "plain": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "user_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only with `audit:read`."
           }
         }
       },
@@ -27525,6 +32201,13 @@
         "properties": {
           "aggregate": {
             "$ref": "#/components/schemas/AggregateStats"
+          },
+          "monitoring_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`[stats] dashboard_url`; only with `system:read` (RFC 0044 §4.2)."
           },
           "per_registry": {
             "type": "array",
@@ -27622,6 +32305,35 @@
           }
         }
       },
+      "Suggestion": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/SuggestionCode"
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many versions, for `scan_failures`.",
+            "minimum": 0
+          }
+        }
+      },
+      "SuggestionCode": {
+        "type": "string",
+        "description": "One piece of advice on the registry page (RFC 0044 §4.2), a closed list.",
+        "enum": [
+          "degraded_without_stale",
+          "security_without_rescan",
+          "scan_failures"
+        ]
+      },
       "TeamNamespaceDto": {
         "type": "object",
         "required": [
@@ -27700,6 +32412,65 @@
           }
         }
       },
+      "TokenSourceItem": {
+        "type": "object",
+        "description": "A token used from an address it had not been used from.",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TokenSourcesBlock": {
+        "type": "object",
+        "required": [
+          "new_source"
+        ],
+        "properties": {
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TokenSourceItem"
+            },
+            "description": "Only with `audit:read`."
+          },
+          "new_source": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "The window held more events than one read takes (a rejection burst\nshares the read): `new_source` is a floor, not the exact figure."
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the audit log did not answer: `new_source` is then zero and\nmeans nothing."
+          }
+        }
+      },
       "TombstoneDto": {
         "type": "object",
         "description": "One deleted coordinate.\n\nMirrors [`Tombstone`] rather than re-exporting it, so the API shape is a\ndecision this crate makes: the entity is what the store holds, and the two\nare free to diverge when the store gains a column the API should not carry.",
@@ -27775,6 +32546,146 @@
           },
           "total": {
             "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "TrendDay": {
+        "type": "object",
+        "description": "One UTC day. `null` is a gap — no data for that day — never a zero.",
+        "required": [
+          "day"
+        ],
+        "properties": {
+          "allowed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "denied": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "findings_critical": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "findings_high": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "findings_low": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "findings_medium": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "findings_unknown": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "flags_opened": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only with `flags:read`.",
+            "minimum": 0
+          },
+          "flags_revoked": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "jobs_done": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "jobs_failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "quarantined": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "refusals": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "refusals_by_code": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "warned": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
             "minimum": 0
           }
         }
@@ -28255,12 +33166,46 @@
           }
         }
       },
+      "VerdictCounts": {
+        "type": "object",
+        "description": "How many verdicts a registry holds in each state.",
+        "required": [
+          "allowed",
+          "warned",
+          "quarantined",
+          "denied"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "denied": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "quarantined": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "warned": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "VerdictListResponse": {
         "type": "object",
-        "description": "The admin listing: the verdicts of one registry, newest evaluation\nfirst, per state (RFC 0018 §4.2 *CLI*: `batlehub verdicts list`).",
+        "description": "The admin listing: denied first, then quarantined, warned, allowed, each\nnewest evaluation first, one page at a time\nwith the exact count of every match (RFC 0018 §4.2 *CLI*: `batlehub\nverdicts list`), so a mass compromise can be walked to its end.",
         "required": [
-          "registry",
-          "items"
+          "items",
+          "total",
+          "page",
+          "per_page"
         ],
         "properties": {
           "items": {
@@ -28269,8 +33214,27 @@
               "$ref": "#/components/schemas/Verdict"
             }
           },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
           "registry": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every match, all pages, at registry level (as the *Holds* counts):\na row sealed at its namespace is counted, not listed.",
+            "minimum": 0
           }
         }
       },
@@ -28288,6 +33252,17 @@
               "findings_withheld": {
                 "type": "boolean",
                 "description": "Whether `findings` was withheld for lack of `findings:read`, so a\nclient can tell \"no findings\" from \"not allowed to see them\"."
+              },
+              "next_rescan": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NextRescan",
+                    "description": "When the version is looked at again; only with `quarantine:read` at\nthe instance tier, the verb RFC 0042 gives the security reads (RFC 0044\n§7.2)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "ref_kind": {
                 "type": [
@@ -28307,6 +33282,17 @@
                   "string",
                   "null"
                 ]
+              },
+              "scan_status": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ScanStatusDto",
+                    "description": "Where the version stands in scanning, at the caller's tier (RFC 0044\n§4.2). The same field the lists carry."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -28322,6 +33308,21 @@
           "quarantined",
           "denied"
         ]
+      },
+      "VerdictSummaryResponse": {
+        "type": "object",
+        "description": "The security console's summary (RFC 0042 §5.2).",
+        "required": [
+          "registries"
+        ],
+        "properties": {
+          "registries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegistryVerdictSummary"
+            }
+          }
+        }
       },
       "VerifyFailure": {
         "type": "object",
@@ -28693,6 +33694,35 @@
             }
           }
         }
+      },
+      "WorkerRow": {
+        "type": "object",
+        "description": "A worker as its last heartbeat recorded it.",
+        "required": [
+          "worker_id",
+          "last_seen",
+          "registries",
+          "live"
+        ],
+        "properties": {
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "registries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Empty = every registry."
+          },
+          "worker_id": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -28773,6 +33803,18 @@
       "description": "Generic file mirror — path-addressed proxy cache for upstreams with no package protocol (toolchain tarballs, vendor CDNs), restricted by a path_allow allowlist"
     },
     {
+      "name": "proxy/mise-versions",
+      "description": "mise's versions host (mise-versions.jdx.dev) — tool version lists filtered by the block list and the age gate, the install beacon absorbed on site, the GitHub mirror refused so mise asks the rerouted GitHub API (RFC 0043)"
+    },
+    {
+      "name": "proxy/mise-java",
+      "description": "mise's JVM catalogue (mise's core:java) — mise-java.jdx.dev's metadata documents filtered by vendor_hosts, the block list and the age gate, and each row's archive fetched from its vendor over https, redirects checked against vendor_hosts and redirect_hosts, so a JDK can be blocked, age-gated and air-gapped (RFC 0048)"
+    },
+    {
+      "name": "proxy/godist",
+      "description": "Go toolchain distribution (mise's core:go) — dl.google.com/go as a typed registry: each archive checked against go.dev's release document and verified at cache write, its .sha256 answered from that document, a blocked release refused on both, and the document served filtered as index.json"
+    },
+    {
       "name": "proxy/nodedist",
       "description": "Node distributions (nvm, fnm, n, mise) — the nodejs.org/dist tree as a typed registry: filtered index.tab/index.json listings, per-release tarballs and SHASUMS256.txt byte-exact"
     },
@@ -28783,6 +33825,10 @@
     {
       "name": "proxy/devfile",
       "description": "Devfile registries (Eclipse Che, registry-library, odo) — the stack catalogue as a registry kind: the legacy and v2 indexes filtered registry-wide, each stack version's devfile, OCI manifest and layers relayed byte-exact and verified, a digest served only when an allowed version names it"
+    },
+    {
+      "name": "proxy/helm",
+      "description": "Helm chart repositories (classic index.yaml) — the index filtered registry-wide with every chart URL rewritten to this instance, archives and .prov files relayed byte-exact from the URL the upstream index names, and ChartMuseum's upload API and listings in local mode"
     },
     {
       "name": "proxy/galaxy",
@@ -28819,6 +33865,30 @@
     {
       "name": "notifications",
       "description": "Inbound webhook receiver — accepts events from external systems"
+    },
+    {
+      "name": "proxy/maven",
+      "description": "Maven repository — proxy and local hosting under `maven2/`, artifact upload"
+    },
+    {
+      "name": "proxy/composer",
+      "description": "Composer (Packagist) — packages.json, p2 metadata, dist ZIPs, security advisories, private package upload and yank"
+    },
+    {
+      "name": "proxy/forgejo",
+      "description": "Forgejo/Gitea — the package-registry API and release assets by attachment uuid"
+    },
+    {
+      "name": "proxy/jetbrains",
+      "description": "JetBrains IDE archives — the download CDN as a path-addressed proxy cache, no local hosting"
+    },
+    {
+      "name": "air-gap",
+      "description": "Air-gap sink (RFC 0008) — where a rewrite rule sends a host no mirror covers; never fetches, answers 501 and records the host"
+    },
+    {
+      "name": "banner",
+      "description": "The global admin banner, readable without a token"
     }
   ]
 }

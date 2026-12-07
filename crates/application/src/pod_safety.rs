@@ -98,6 +98,7 @@ pub fn sketch(name: &str, namespace: &str, spec: &ManagedInstance) -> Vec<OwnedO
 
 #[cfg(test)]
 mod tests {
+    use api::managed::DEFAULT_IMAGE_TAG;
     use serde_json::json;
 
     use super::*;
@@ -164,7 +165,9 @@ mod tests {
         )
         .unwrap_err();
         assert!(
-            failure.message.contains("evil/x:1.6.0"),
+            failure
+                .message
+                .contains(&format!("evil/x:{DEFAULT_IMAGE_TAG}")),
             "{}",
             failure.message
         );

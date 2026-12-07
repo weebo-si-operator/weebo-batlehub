@@ -71,8 +71,9 @@ pub struct BatleHubPackageGrantSpec {
 /// What one subject may do on the node.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, JsonSchema)]
 pub struct SubjectGrant {
-    /// Who, as BatleHub spells it: `user:alice`, `group:oidc1:eng`,
-    /// `role:user`, `*`.
+    /// Who, as BatleHub spells it: `user:oidc1:alice`, `group:oidc1:eng`,
+    /// `role:user`, `*`. A bare `user:alice` is stored scoped to the
+    /// instance's one user provider, and refused when it has several.
     #[schemars(length(min = 1, max = 512), regex(pattern = r"^\S+$"))]
     pub subject: String,
     /// Action patterns: `releases:read`, `releases:*`… BatleHub expands a
