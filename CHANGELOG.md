@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.8.1](https://github.com/weebo-si-operator/weebo-batlehub/compare/e6a91f86a25563c3a158f72ae97ce350b87872d1..v0.8.1) - 2026-12-14
+#### Bug Fixes
+- (**image**) core-runtime of 2026-12-14, glibc findings accepted - ([e6a91f8](https://github.com/weebo-si-operator/weebo-batlehub/commit/e6a91f86a25563c3a158f72ae97ce350b87872d1)) - Max Batleforc, Claude Opus 5.5
+
+- - -
+
 ## [v0.8.0](https://github.com/weebo-si-operator/weebo-batlehub/compare/644cf5c9c06f800ec047df60145b5ba51521acef..v0.8.0) - 2026-12-07
 #### Features
 - ![BREAKING](https://img.shields.io/badge/BREAKING-red) (**deps**) target BatleHub 1.11.0 - ([7b0f5e2](https://github.com/weebo-si-operator/weebo-batlehub/commit/7b0f5e2014df933c1840b2c73d01f2323f001067)) - Max Batleforc, Claude Opus 5.5
